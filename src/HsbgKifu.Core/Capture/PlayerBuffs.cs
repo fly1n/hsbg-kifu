@@ -105,33 +105,44 @@ namespace HsbgKifu.Capture
             SetOpponent = (c, r) => c.OpponentBloodGemBarrage = r,
         };
 
-        public static readonly PlayerBuffKind[] All = { Beetle, BloodGem, TavernSpell, TavernMinion, TavernElemental, BloodGemBarrage };
+        /// <summary>
+        /// アンデッド: "Undead Bonus Attack Player Enchant [DNT]"（BG25_011pe）。自分のアンデッドの攻撃力・体力に足される量（基本値なし）。
+        /// ネルビアンの死の呼び手 BG25_011 や、酒場の呪文のボーナスを受けた Butchering BG28_604 などが強化する。
+        /// </summary>
+        public static readonly PlayerBuffKind Undead = new PlayerBuffKind
+        {
+            Key = "undead",
+            EnchantCardId = "BG25_011pe",
+            GetPlayer = t => t.Undead,
+            SetPlayer = (t, r) => t.Undead = r,
+            SetOpponent = (c, r) => c.OpponentUndead = r,
+        };
+
+        /// <summary>
+        /// ビースト: "Goldrinn's Blessing Player Enchant [DNT]"（BG34_Giant_362pe）。自分のビーストの攻撃力・体力に足される量（基本値なし）。
+        /// 時渡りのゴルドリン BG34_Giant_362 の断末魔が唱える Goldrinn's Blessing BG37_320 が強化する。
+        /// </summary>
+        public static readonly PlayerBuffKind Beast = new PlayerBuffKind
+        {
+            Key = "beast",
+            EnchantCardId = "BG34_Giant_362pe",
+            GetPlayer = t => t.Beast,
+            SetPlayer = (t, r) => t.Beast = r,
+            SetOpponent = (c, r) => c.OpponentBeast = r,
+        };
+
+        public static readonly PlayerBuffKind[] All = { Beetle, BloodGem, TavernSpell, TavernMinion, TavernElemental, BloodGemBarrage, Undead, Beast };
 
         /// <summary>自分のエンチャント。強化が最初に起きたときに作られ、以後ゲーム中ずっとプレイヤー Entity に付いている。</summary>
         public Entity? PlayerEnchant(IEnumerable<Entity> entities, int playerId, int? playerEntityId)
-        {
-            if (EnchantCardId == null) return null;
-            return entities
-                .Where(x => x.OriginalCardId == EnchantCardId && x.IsInPlay && x.IsControlledBy(playerId)
-                            && (!playerEntityId.HasValue || x.GetTag(GameTag.ATTACHED) == playerEntityId.Value))
-                .OrderByDescending(x => x.Id)
-                .FirstOrDefault();
-        }
+            => PlayerEnchantLookup.PlayerEnchant(entities, EnchantCardId, playerId, playerEntityId);
 
         /// <summary>
         /// 戦闘相手の値の入れ物（戦闘ごとに相手のプレイヤー Entity に作られる）。<paramref name="minId"/> 以下の ID は前の戦闘の残骸。
         /// 前の戦闘のコピーは後片付けで REMOVEDFROMGAME に移る（値は残る）ので除外する。
         /// </summary>
         public Entity? OpponentSource(IEnumerable<Entity> entities, int opponentId, int minId)
-        {
-            var cardId = OpponentFromTagTransfer ? TagTransferCardId : EnchantCardId;
-            if (cardId == null) return null;
-            return entities
-                .Where(x => x.Id > minId && x.OriginalCardId == cardId && x.IsControlledBy(opponentId)
-                            && !x.IsInZone(Zone.REMOVEDFROMGAME))
-                .OrderByDescending(x => x.Id)
-                .FirstOrDefault();
-        }
+            => PlayerEnchantLookup.OpponentSource(entities, OpponentFromTagTransfer ? TagTransferCardId : EnchantCardId, opponentId, minId);
 
         /// <summary>自分の値（エンチャントとプレイヤー Entity のタグの大きいほう）。どちらも無ければ null。</summary>
         public BuffStatsReading? ReadPlayer(Entity? enchant, Entity? playerEntity)
@@ -164,6 +175,30 @@ namespace HsbgKifu.Capture
                 Beetle.BaseAttack = card.Attack;
                 Beetle.BaseHealth = card.Health;
             }
+        }
+    }
+
+    /// <summary>プレイヤー Entity に付くプレイヤー付与エンチャント（自分のものと戦闘相手のコピー）の探し方。</summary>
+    internal static class PlayerEnchantLookup
+    {
+        public static Entity? PlayerEnchant(IEnumerable<Entity> entities, string? cardId, int playerId, int? playerEntityId)
+        {
+            if (cardId == null) return null;
+            return entities
+                .Where(x => x.OriginalCardId == cardId && x.IsInPlay && x.IsControlledBy(playerId)
+                            && (!playerEntityId.HasValue || x.GetTag(GameTag.ATTACHED) == playerEntityId.Value))
+                .OrderByDescending(x => x.Id)
+                .FirstOrDefault();
+        }
+
+        public static Entity? OpponentSource(IEnumerable<Entity> entities, string? cardId, int opponentId, int minId)
+        {
+            if (cardId == null) return null;
+            return entities
+                .Where(x => x.Id > minId && x.OriginalCardId == cardId && x.IsControlledBy(opponentId)
+                            && !x.IsInZone(Zone.REMOVEDFROMGAME))
+                .OrderByDescending(x => x.Id)
+                .FirstOrDefault();
         }
     }
 

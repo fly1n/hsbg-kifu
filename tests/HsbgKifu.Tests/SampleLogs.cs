@@ -89,6 +89,9 @@ namespace HsbgKifu.Tests
                         TavernMinion = new BuffStatsRecord { Attack = 4, Health = 4, AttackAfterCombat = 4, HealthAfterCombat = 4 },
                         TavernElemental = null,
                         BloodGemBarrage = new BuffStatsRecord { Attack = 85, Health = 100, AttackAfterCombat = 85, HealthAfterCombat = 100 },
+                        Undead = new BuffStatsRecord { Attack = 7, Health = 0, AttackAfterCombat = 8, HealthAfterCombat = 0 },
+                        Beast = new BuffStatsRecord { Attack = 14, Health = 14, AttackAfterCombat = 14, HealthAfterCombat = 14 },
+                        Automaton = new CounterRecord { Count = 2, CountAfterCombat = 3 },
                         Combat = new CombatRecord
                         {
                             OpponentPlayerId = 7, OpponentHero = { CardId = "BG20_HERO_283_SKIN_G", Name = "O", DbfId = 7 },
@@ -99,6 +102,9 @@ namespace HsbgKifu.Tests
                             OpponentBloodGem = new BuffStatsRecord { Attack = 5, Health = 4, AttackAfterCombat = 5, HealthAfterCombat = 4 },
                             OpponentTavernSpell = new BuffStatsRecord { Attack = 23, Health = 16, AttackAfterCombat = 23, HealthAfterCombat = 16 },
                             OpponentTavernMinion = new BuffStatsRecord { Attack = 40, Health = 80, AttackAfterCombat = 40, HealthAfterCombat = 80 },
+                            OpponentUndead = new BuffStatsRecord { Attack = 34, Health = 0, AttackAfterCombat = 35, HealthAfterCombat = 0 },
+                            OpponentBeast = new BuffStatsRecord { Attack = 2, Health = 2, AttackAfterCombat = 2, HealthAfterCombat = 2 },
+                            OpponentAutomaton = new CounterRecord { Count = 2, CountAfterCombat = 4 },
                         },
                     },
                     new TurnRecord { Turn = 2, TavernTier = 1, Health = 60, Armor = 0 },

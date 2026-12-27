@@ -44,6 +44,12 @@ namespace HsbgKifu.Model
         public BuffStatsRecord? TavernElemental { get; set; }
         /// <summary>血の宝石の雨: 酒場を入れ替えた後に酒場のミニオン 1 体ずつに与える血の宝石の量。無ければ null。schema 1.9.0 で追加</summary>
         public BuffStatsRecord? BloodGemBarrage { get; set; }
+        /// <summary>自分のアンデッドの攻撃力・体力に足される量（Undead Bonus Attack Player Enchant BG25_011pe）。無ければ null。schema 1.13.0 で追加</summary>
+        public BuffStatsRecord? Undead { get; set; }
+        /// <summary>自分のビーストの攻撃力・体力に足される量（Goldrinn's Blessing Player Enchant BG34_Giant_362pe）。無ければ null。schema 1.13.0 で追加</summary>
+        public BuffStatsRecord? Beast { get; set; }
+        /// <summary>この対戦中に召喚した先祖の自動機械の数（Ancestral Automaton Player Enchant BG_TTN_401pe）。無ければ null。schema 1.13.0 で追加</summary>
+        public CounterRecord? Automaton { get; set; }
         public CombatRecord? Combat { get; set; }
     }
 
@@ -92,7 +98,18 @@ namespace HsbgKifu.Model
     }
 
     /// <summary>
-    /// 盤面に乗らない「この対戦中」の強化の大きさ（甲虫、血の宝石、酒場の呪文・ミニオン）。プレイヤーに付くエンチャントかプレイヤーのタグから読む。schema 1.7.0 で追加
+    /// 盤面に乗らない「この対戦中」の回数カウンタ（先祖の自動機械の召喚数など）。schema 1.13.0 で追加
+    /// </summary>
+    public sealed class CounterRecord
+    {
+        /// <summary>自分: ショップ終了時（戦闘に持ち込む値）。相手: 戦闘開始時。戦闘中に初めて付いたなら null</summary>
+        public int? Count { get; set; }
+        /// <summary>戦闘終了時（戦闘中に増えた分を含む）</summary>
+        public int? CountAfterCombat { get; set; }
+    }
+
+    /// <summary>
+    /// 盤面に乗らない「この対戦中」の強化の大きさ（甲虫、血の宝石、酒場の呪文・ミニオン、アンデッド、ビースト）。プレイヤーに付くエンチャントかプレイヤーのタグから読む。schema 1.7.0 で追加
     /// </summary>
     public sealed class BuffStatsRecord
     {
@@ -174,6 +191,12 @@ namespace HsbgKifu.Model
         public BuffStatsRecord? OpponentTavernElemental { get; set; }
         /// <summary>相手の血の宝石の雨（turns[].blood_gem_barrage と同じ形）。相手のコピーは作られないので実際には null。schema 1.9.0 で追加</summary>
         public BuffStatsRecord? OpponentBloodGemBarrage { get; set; }
+        /// <summary>相手のアンデッドの強化（turns[].undead と同じ形）。無ければ null。schema 1.13.0 で追加</summary>
+        public BuffStatsRecord? OpponentUndead { get; set; }
+        /// <summary>相手のビーストの強化（turns[].beast と同じ形）。無ければ null。schema 1.13.0 で追加</summary>
+        public BuffStatsRecord? OpponentBeast { get; set; }
+        /// <summary>相手がこの対戦中に召喚した先祖の自動機械の数（turns[].automaton と同じ形）。無ければ null。schema 1.13.0 で追加</summary>
+        public CounterRecord? OpponentAutomaton { get; set; }
     }
 
     public sealed class BobsBuddyPrediction

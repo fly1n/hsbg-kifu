@@ -80,6 +80,23 @@ namespace HsbgKifu.Tests
         }
 
         [Fact]
+        public void HiddenBuffsAndCounters_RoundTrip()
+        {
+            var original = SampleLogs.Complete();
+            var json = GameLogWriter.Serialize(original);
+            var back = GameLogWriter.Deserialize(json)!;
+
+            Assert.Equal(14, back.Turns[0].Beast!.Attack);
+            Assert.Equal(8, back.Turns[0].Undead!.AttackAfterCombat);
+            Assert.Equal(2, back.Turns[0].Automaton!.Count);
+            Assert.Equal(3, back.Turns[0].Automaton!.CountAfterCombat);
+            Assert.Equal(34, back.Turns[0].Combat!.OpponentUndead!.Attack);
+            Assert.Equal(2, back.Turns[0].Combat!.OpponentBeast!.Health);
+            Assert.Equal(4, back.Turns[0].Combat!.OpponentAutomaton!.CountAfterCombat);
+            Assert.Contains("\"opponent_automaton\"", json);
+        }
+
+        [Fact]
         public void SchemaVersion_DefaultsToCurrent()
         {
             var log = new GameLog();

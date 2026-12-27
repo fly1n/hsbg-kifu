@@ -1,5 +1,8 @@
+using HearthDb.Enums;
+using HsbgKifu.Capture;
 using HsbgKifu.Logic;
 using HsbgKifu.Model;
+using HsbgKifu.Parse;
 using Xunit;
 
 namespace HsbgKifu.Tests
@@ -113,6 +116,23 @@ namespace HsbgKifu.Tests
             Assert.Equal(270, r.Health);
             Assert.Equal(385, r.AttackAfterCombat);
             Assert.Equal(383, r.HealthAfterCombat);
+        }
+
+        [Fact]
+        public void HiddenPlayerBuffs_ReadOpponentFromEnchantCopies()
+        {
+            // 2026-12-24 のゲームの T8/T13: 相手のコピーの TAG_SCRIPT_DATA_NUM_1/2 がそのまま強化の量
+            var undead = new Entity(1);
+            undead.SetTag((int)GameTag.TAG_SCRIPT_DATA_NUM_1, 34);
+            var u = PlayerBuffKind.Undead.ReadOpponent(undead)!.Value;
+            Assert.Equal((34, 0), (u.Attack, u.Health));
+
+            var beast = new Entity(2);
+            beast.SetTag((int)GameTag.TAG_SCRIPT_DATA_NUM_1, 14);
+            beast.SetTag((int)GameTag.TAG_SCRIPT_DATA_NUM_2, 9);
+            var b = PlayerBuffKind.Beast.ReadOpponent(beast)!.Value;
+            Assert.Equal((14, 9), (b.Attack, b.Health));
+            Assert.Null(PlayerBuffKind.Beast.ReadOpponent(null));
         }
 
         [Fact]

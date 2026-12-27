@@ -141,6 +141,9 @@
           "tavern_minion": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
           "tavern_elemental": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
           "blood_gem_barrage": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
+          "undead": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
+          "beast": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
+          "automaton": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/counter" }] },
           "combat": {
             "type": ["object", "null"],
             "additionalProperties": false,
@@ -177,7 +180,10 @@
               "opponent_tavern_spell": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
               "opponent_tavern_minion": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
               "opponent_tavern_elemental": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
-              "opponent_blood_gem_barrage": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] }
+              "opponent_blood_gem_barrage": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
+              "opponent_undead": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
+              "opponent_beast": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
+              "opponent_automaton": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/counter" }] }
             }
           }
         }
@@ -340,6 +346,15 @@
         "health": { "type": ["integer", "null"] },
         "attack_after_combat": { "type": ["integer", "null"] },
         "health_after_combat": { "type": ["integer", "null"] }
+      }
+    },
+    "counter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "count_after_combat"],
+      "properties": {
+        "count": { "type": ["integer", "null"] },
+        "count_after_combat": { "type": ["integer", "null"] }
       }
     },
     "minion": {

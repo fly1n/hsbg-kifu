@@ -96,6 +96,7 @@ public sealed class GameRecorder : PowerGameListener
     private Entity? _playerSigil;
     private Entity? _opponentSigil;
     private readonly PlayerBuffChannel[] _buffs = PlayerBuffKind.All.Select(k => new PlayerBuffChannel(k)).ToArray();
+    private readonly PlayerCounterChannel[] _counters = PlayerCounterKind.All.Select(k => new PlayerCounterChannel(k)).ToArray();
     private int _shopEndMaxEntityId;
 
     public GameRecorder(SliceMeta meta, Cards.CardDb cards, RecorderOptions? options = null, IKifuLog? log = null)
@@ -702,6 +703,11 @@ public sealed class GameRecorder : PowerGameListener
             b.PlayerEnchant = b.Kind.PlayerEnchant(ents, me, pe?.Id);
             b.Kind.SetPlayer(rec, BuffStatsTracker.AtShopEnd(b.Kind.ReadPlayer(b.PlayerEnchant, pe)));
         }
+        foreach (var c in _counters)
+        {
+            c.PlayerEnchant = c.Kind.PlayerEnchant(ents, me, pe?.Id);
+            c.Kind.SetPlayer(rec, CounterStatsTracker.AtShopEnd(c.Kind.Read(c.PlayerEnchant)));
+        }
 
         rec.Combat ??= new CombatRecord();
         var next = hero?.GetTag(GameTag.NEXT_OPPONENT_PLAYER_ID) ?? 0;
@@ -728,6 +734,12 @@ public sealed class GameRecorder : PowerGameListener
             if (r == null) continue;
             fields.Add(F(b.Kind.Key + "_attack", r.Attack));
             fields.Add(F(b.Kind.Key + "_health", r.Health));
+        }
+        foreach (var c in _counters)
+        {
+            var r = c.Kind.GetPlayer(rec);
+            if (r == null) continue;
+            fields.Add(F(c.Kind.Key + "_count", r.Count));
         }
         Emit("shop_end", turn, fields.ToArray());
     }
@@ -897,7 +909,13 @@ public sealed class GameRecorder : PowerGameListener
             if (b.OpponentSource != null)
                 b.Tracker.ObserveOpponent(b.Kind.ReadOpponent(b.OpponentSource));
         }
-        if (!_buffs.Any(b => b.NeedsScan)) return;
+        foreach (var c in _counters)
+        {
+            c.Tracker.ObservePlayer(c.Kind.Read(c.PlayerEnchant));
+            if (c.OpponentSource != null)
+                c.Tracker.ObserveOpponent(c.Kind.Read(c.OpponentSource));
+        }
+        if (!_buffs.Any(b => b.NeedsScan) && !_counters.Any(c => c.NeedsScan)) return;
         // 相手の値の入れ物は戦闘ごとに作られる。見つかるまで区切りごとに探す（相手にその強化が無ければ作られない）
         var ents = Snapshots.SafeEntities(game);
         foreach (var b in _buffs)
@@ -907,6 +925,15 @@ public sealed class GameRecorder : PowerGameListener
             {
                 b.OpponentSource = b.Kind.OpponentSource(ents, game.OpponentPlayerId ?? 0, _shopEndMaxEntityId);
                 if (b.OpponentSource != null) b.Tracker.ObserveOpponent(b.Kind.ReadOpponent(b.OpponentSource));
+            }
+        }
+        foreach (var c in _counters)
+        {
+            c.PlayerEnchant ??= c.Kind.PlayerEnchant(ents, game.LocalPlayerId ?? 0, pe?.Id);
+            if (c.OpponentSource == null)
+            {
+                c.OpponentSource = c.Kind.OpponentSource(ents, game.OpponentPlayerId ?? 0, _shopEndMaxEntityId);
+                if (c.OpponentSource != null) c.Tracker.ObserveOpponent(c.Kind.Read(c.OpponentSource));
             }
         }
     }
@@ -945,6 +972,30 @@ public sealed class GameRecorder : PowerGameListener
                     fields.Add(F("opponent_" + b.Kind.Key + "_health_after", opp.HealthAfterCombat));
                 }
             }
+            foreach (var c in _counters)
+            {
+                var enchant = c.PlayerEnchant;
+                if (enchant == null)
+                    enchant = c.Kind.PlayerEnchant(ents ??= Snapshots.SafeEntities(game), game.LocalPlayerId ?? 0, game.PlayerEntity?.Id);
+                var current = c.Kind.Read(enchant);
+                if (gameEnd)
+                {
+                    c.Tracker.ObservePlayer(current);
+                    if (c.OpponentSource != null)
+                        c.Tracker.ObserveOpponent(c.Kind.Read(c.OpponentSource));
+                }
+                var mine = c.Tracker.CompletePlayer(c.Kind.GetPlayer(rec), current);
+                c.Kind.SetPlayer(rec, mine);
+                if (mine != null)
+                    fields.Add(F(c.Kind.Key + "_count_after", mine.CountAfterCombat));
+                var opp = c.Tracker.OpponentRecord();
+                c.Kind.SetOpponent(rec.Combat!, opp);
+                if (opp != null)
+                {
+                    fields.Add(F("opponent_" + c.Kind.Key + "_count", opp.Count));
+                    fields.Add(F("opponent_" + c.Kind.Key + "_count_after", opp.CountAfterCombat));
+                }
+            }
         }
         finally
         {
@@ -955,6 +1006,7 @@ public sealed class GameRecorder : PowerGameListener
     private void ResetBuffs(bool keepPlayer)
     {
         foreach (var b in _buffs) b.Reset(keepPlayer);
+        foreach (var c in _counters) c.Reset(keepPlayer);
     }
 
     private void ObserveDeity(PowerGame game)

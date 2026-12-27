@@ -71,6 +71,10 @@
   同じ版で `turns[].timewarp`（時渡りの酒場: 候補と値段・クロナム・買ったもの）を追加（任意キー。下の「時渡り」節）。37.2（2026-12-01）で戻る時渡りと、
   ヒーローパワーで時渡りに行くヒーロー（ミロクー、ムロゾンド）のため。`choices[].source` に `timewarp` を足した（時渡りの酒場の中の選択肢。
   `1.11.x` ではヒーローパワーで行った時渡りは `hero_power` だった）。events.jsonl は時渡りの選択では `discover` を書かず、`timewarp` と `timewarp_buy` を書く
+- 2026-12-25 `1.13.0`（ローカル版 hsbg-kifu）: 盤面に乗らない隠れた強化を追加。`turns[].undead` / `combat.opponent_undead`（アンデッドの攻撃力・体力の強化。`BG25_011pe`）、
+  `turns[].beast` / `combat.opponent_beast`（ビーストの強化。`BG34_Giant_362pe`）、`turns[].automaton` / `combat.opponent_automaton`（召喚した先祖の自動機械の数。`BG_TTN_401pe`）。
+  どれも任意キー（`1.12.x` 以前のログには無い。下の「この対戦中の強化」節）。`automaton` は回数なので `{ "count", "count_after_combat" }` の形（`buff_stats` ではない）。
+  events.jsonl の `shop_end` に undead_attack / undead_health / beast_attack / beast_health / automaton_count、`combat_end` に `*_after` と `opponent_*`
 
 ## 設計方針
 - 1 ゲーム = 1 JSON。人間が読めて、AI にそのまま渡せる粒度
@@ -243,6 +247,9 @@
       "tavern_minion": { "attack": 4, "health": 4, "attack_after_combat": 4, "health_after_combat": 4 },  // 1.8.0: 酒場のミニオンに足される量。無ければ null
       "tavern_elemental": null,          // 1.8.0: 酒場のエレメンタルに足される量（tavern_minion とは別に足される）。無ければ null
       "blood_gem_barrage": { "attack": 85, "health": 100, "attack_after_combat": 85, "health_after_combat": 100 },  // 1.9.0: 血の宝石の雨。無ければ null
+      "undead": { "attack": 7, "health": 0, "attack_after_combat": 8, "health_after_combat": 0 },  // 1.13.0: 自分のアンデッドの強化（基本値なし）。無ければ null
+      "beast": { "attack": 14, "health": 14, "attack_after_combat": 14, "health_after_combat": 14 },  // 1.13.0: 自分のビーストの強化（基本値なし）。無ければ null
+      "automaton": { "count": 2, "count_after_combat": 3 },  // 1.13.0: この対戦中に召喚した先祖の自動機械の数。無ければ null
       "combat": {
         "opponent_player_id": 7,         // 自ヒーロー Entity の NEXT_OPPONENT_PLAYER_ID（戦闘相手の PLAYER_ID と一致）
         "opponent_hero": { "card_id": "BG20_HERO_283_SKIN_G", "name": "...", "dbf_id": 0 },
@@ -275,7 +282,10 @@
         "opponent_tavern_spell": { "attack": 23, "health": 16, "attack_after_combat": 23, "health_after_combat": 16 },  // 戦闘中にだけ見え、相手に
         "opponent_tavern_minion": { "attack": 40, "health": 80, "attack_after_combat": 40, "health_after_combat": 80 }, // その強化が無ければ null
         "opponent_tavern_elemental": null,
-        "opponent_blood_gem_barrage": null   // 1.9.0: 相手のコピーは作られないので実際には null
+        "opponent_blood_gem_barrage": null,  // 1.9.0: 相手のコピーは作られないので実際には null
+        "opponent_undead": { "attack": 34, "health": 0, "attack_after_combat": 35, "health_after_combat": 0 },  // 1.13.0: 相手のアンデッドの強化
+        "opponent_beast": { "attack": 2, "health": 2, "attack_after_combat": 2, "health_after_combat": 2 },     // 1.13.0: 相手のビーストの強化
+        "opponent_automaton": { "count": 2, "count_after_combat": 4 }  // 1.13.0: 相手が召喚した先祖の自動機械の数。無ければ null
       }
     }
   ],
@@ -345,7 +355,7 @@
   コピーのある 134 回とほぼ重なり、最初の値も 124 回で一致した。見えない戦闘が多いのは相手が甲虫を育てていないため）
 - 相手のプレイヤー Entity のタグ 3874 / 3924 は前の戦闘の相手の値が残ることがあるので読まない
 
-### この対戦中の強化（`blood_gem` / `tavern_spell` / `tavern_minion` / `tavern_elemental` と `opponent_*`、1.8.0。`blood_gem_barrage`、1.9.0）
+### この対戦中の強化（`blood_gem` / `tavern_spell` / `tavern_minion` / `tavern_elemental` と `opponent_*`、1.8.0。`blood_gem_barrage`、1.9.0。`undead` / `beast`、1.13.0）
 
 甲虫と同じく盤面のミニオンには乗らない「この対戦中」の強化。形と読み方（ショップ終了時、戦闘中の毎 tick、相手は戦闘ごとのコピーの最初と最後）は
 甲虫と同じ。値の置き場所（保存済みの power.log 182 ゲームと HDT 1.59.7 のソースで確認。docs/hdt-research.md §3.20）:
@@ -357,7 +367,12 @@
 | `tavern_minion` | 酒場のミニオンに足される攻撃力・体力 | エンチャント `BG_ShopBuff`（"Shop Buff Player Enchant (DNT)"）の `TAG_SCRIPT_DATA_NUM_1/2` | `BG_ShopBuff` の戦闘ごとのコピー（184 戦闘） |
 | `tavern_elemental` | 酒場のエレメンタルに足される攻撃力・体力（`tavern_minion` とは別のエンチャント） | エンチャント `BG_ShopBuff_Elemental` の `TAG_SCRIPT_DATA_NUM_1/2` | 182 ゲームでコピーは作られなかった（相手の値は実際には null になる見込み） |
 | `blood_gem_barrage`（1.9.0） | 血の宝石の雨（`BG34_689`）: 酒場を入れ替えた後に、酒場のミニオン 1 体ずつに与える血の宝石の攻撃力・体力。使うたびに足されていく。基本値は無い | エンチャント `BG34_689e2`（"Blood Gem Barrage Player Ench [DNT]"）の `TAG_SCRIPT_DATA_NUM_1/2`。入れ替えの後、酒場のミニオンにこの値の `BG20_GEMe` が付く（例: 85/100 のとき 3/2 のミニオンが 88/102） | 保存済みの power.log 62 ゲームでコピーは作られなかった（相手の値は実際には null になる見込み） |
+| `undead`（1.13.0） | 自分のアンデッドの攻撃力・体力に足される量（基本値なし）。`BG25_011` の雄叫びや、酒場の呪文のボーナスを受けた `BG28_604` などが強化する | エンチャント `BG25_011pe`（"Undead Bonus Attack Player Enchant [DNT]"）の `TAG_SCRIPT_DATA_NUM_1/2` | `BG25_011pe` の戦闘ごとのコピー。2026-12-21〜25 の 13 ゲームで観測（値 1〜34。`NUM_2` は通常 0） |
+| `beast`（1.13.0） | 自分のビーストの攻撃力・体力に足される量（基本値なし）。時渡りのゴルドリン `BG34_Giant_362` の断末魔が唱える `BG37_320` が強化する | エンチャント `BG34_Giant_362pe`（"Goldrinn's Blessing Player Enchant [DNT]"）の `TAG_SCRIPT_DATA_NUM_1/2` | `BG34_Giant_362pe` の戦闘ごとのコピー。同じ 13 ゲームで観測（値は 2/2〜992/992。攻撃力と体力が違うこともある） |
 
+- `automaton`（1.13.0）は回数カウンタで、形は `{ "count", "count_after_combat" }`。エンチャント `BG_TTN_401pe`（"Ancestral Automaton Player Enchant [DNT]"）の `TAG_SCRIPT_DATA_NUM_1` = この対戦中に召喚した先祖の自動機械の数（「他の」ではなく全数）。
+  相手は戦闘ごとのコピーから読む。2026-12-21〜25 の 12 ゲームで観測（値 1〜21。戦闘中に増えることもある）。`BG_TTN_401` の盤面の攻撃力・体力は「他の」召喚数 `count - 1` を掛けた +4/+2 を既に含む
+- `undead` と `beast` の値は盤面のミニオンの攻撃力・体力（`board_end_of_shop` / `opponent_board`）に既に含まれている。戦闘中に召喚されるミニオンや効果の計算にはプレイヤーの値が要るため、このキーで別に記録する
 - どれも強化が無い（エンチャントが無い、値が 0/0）ターンは null。`blood_gem` と `tavern_spell` はプレイヤーのタグが 0 のうちは null
 - 記録しないもの: Eonar's Favor（`BG35_912`。「選んだミニオンの種族の酒場のミニオン +X/+Y」）の `BG_ShopBuff_MultiRace` は
   `TAG_SCRIPT_DATA_NUM_1/2` に値が入らず、種族ごとの値の置き場所が分からない。`BG34_854pe`（酒場のランダムな 1 体が強化される）は「足される量」ではない
@@ -522,9 +537,9 @@ Hearthstone だけが落ちて（または切断して）同じゲームに戻�
 | `timewarp` | kind, chronum, source_card_id, offered[]（候補の card_id）, costs[]（払うクロナム） | 1.12.0。時渡りの酒場の最初の選択肢が出たとき（上の「時渡り」節） |
 | `timewarp_buy` | card_id, name（買ったカード）, index（offered の位置）, cost, chronum_after（買った後のクロナム） | 1.12.0。時渡りの酒場で選んだとき（`discover` の代わり） |
 | `tier_up` | value（新ティア）, gold_after | 同上 |
-| `shop_end` | tier, gold_available, gold_spent, board[], next_opponent_player_id。神祇があれば deity_attack, deity_health（1.2.0）。甲虫のエンチャントがあれば beetle_attack, beetle_health（1.7.0）。ほかの強化も同じく blood_gem_*, tavern_spell_*, tavern_minion_*, tavern_elemental_*（1.8.0）, blood_gem_barrage_*（1.9.0） | `OnTurnStart(Opponent)` |
+| `shop_end` | tier, gold_available, gold_spent, board[], next_opponent_player_id。神祇があれば deity_attack, deity_health（1.2.0）。甲虫のエンチャントがあれば beetle_attack, beetle_health（1.7.0）。ほかの強化も同じく blood_gem_*, tavern_spell_*, tavern_minion_*, tavern_elemental_*（1.8.0）, blood_gem_barrage_*（1.9.0）, undead_*, beast_*（1.13.0）, automaton_count（1.13.0） | `OnTurnStart(Opponent)` |
 | `combat_start` | opponent_player_id, opponent_hero_card_id, opponent_health, opponent_armor, opponent_tavern_tier（1.5.0）, opponent_board[] | 戦闘フェーズ開始 |
-| `combat_end` | result, damage_dealt, damage_taken（再接続中に終わった戦闘は推定値で `inferred: true`。1.6.2）。神祇があれば deity_attack_after, deity_health_after, deity_awakened, deity_golden、相手の Sigil が読めれば opponent_deity_attack, opponent_deity_health, opponent_deity_awakened, opponent_deity_golden（1.2.0。golden は 1.3.0）。甲虫があれば beetle_attack_after, beetle_health_after、相手の甲虫のエンチャントが見えれば opponent_beetle_attack, opponent_beetle_health, opponent_beetle_attack_after, opponent_beetle_health_after（1.7.0）。ほかの強化も同じ名前の付け方（`<キー>_attack_after`、`opponent_<キー>_attack` 等。1.8.0。blood_gem_barrage は 1.9.0）。ice_block, opponent_ice_block（1.10.0。推定した戦闘には無い） | 次ターン開始時（最終ターンはゲーム終了時） |
+| `combat_end` | result, damage_dealt, damage_taken（再接続中に終わった戦闘は推定値で `inferred: true`。1.6.2）。神祇があれば deity_attack_after, deity_health_after, deity_awakened, deity_golden、相手の Sigil が読めれば opponent_deity_attack, opponent_deity_health, opponent_deity_awakened, opponent_deity_golden（1.2.0。golden は 1.3.0）。甲虫があれば beetle_attack_after, beetle_health_after、相手の甲虫のエンチャントが見えれば opponent_beetle_attack, opponent_beetle_health, opponent_beetle_attack_after, opponent_beetle_health_after（1.7.0）。ほかの強化も同じ名前の付け方（`<キー>_attack_after`、`opponent_<キー>_attack` 等。1.8.0。blood_gem_barrage は 1.9.0。undead / beast は 1.13.0）。automaton は automaton_count_after, opponent_automaton_count, opponent_automaton_count_after（1.13.0）。ice_block, opponent_ice_block（1.10.0。推定した戦闘には無い） | 次ターン開始時（最終ターンはゲーム終了時） |
 | `trinket` | card_id, name, dbf_id | 獲得を検出したとき |
 | `player_eliminated` | player_id, hero_card_id, eliminated_turn, place | ターン開始時のロビー更新 |
 | `game_end` | placement, total_turns, status | `OnGameEnd` |
@@ -563,8 +578,8 @@ GameEntity の `TURN` はターン n のショップで 2n-1、戦闘で 2n な�
 | テーブル | 主キー | 主な列 |
 |---|---|---|
 | `games` | game_id | started_at, ended_at, duration_sec, status, hero_card_id, hero_base_card_id（スキン正規化後）, hero_name, placement, mmr_before, mmr_after, mmr_delta, total_turns, final_tier, minion_types, anomaly_card_id, global_old_god_name, lobby_size, schema_version, plugin_version, hero_choices, hero_rerolled |
-| `turns` | game_id, turn | tavern_tier, health, armor, gold_available, gold_spent, buys, sells, gold_gained（1.6.0）, rerolls, tier_ups, hero_power_uses, spells_played, dark_gifts（1.1.0）, board_size, board_attack, board_health, deity_*（1.2.0）, beetle_*（1.7.0）, blood_gem_*, tavern_spell_*, tavern_minion_*, tavern_elemental_*（1.8.0）, blood_gem_barrage_*（1.9.0。強化はそれぞれ attack, health, attack_after, health_after）, hero_power_card_id, hero_power_name, additional_hero_power_card_id, additional_hero_power_name（1.12.0。`hero_powers[]` のメインと追加の枠） |
-| `combats` | game_id, turn | opponent_player_id, opponent_hero_card_id, opponent_hero_base_card_id, opponent_health, opponent_armor, opponent_tavern_tier（1.5.0）, opponent_board_size, opponent_board_attack, opponent_board_health, result, damage_dealt, damage_taken, bb_win, bb_tie, bb_loss, bb_avg_damage, opponent_deity_*（1.2.0）, opponent_beetle_*（1.7.0）, opponent_blood_gem_*, opponent_tavern_spell_*, opponent_tavern_minion_*, opponent_tavern_elemental_*（1.8.0）, opponent_blood_gem_barrage_*（1.9.0） |
+| `turns` | game_id, turn | tavern_tier, health, armor, gold_available, gold_spent, buys, sells, gold_gained（1.6.0）, rerolls, tier_ups, hero_power_uses, spells_played, dark_gifts（1.1.0）, board_size, board_attack, board_health, deity_*（1.2.0）, beetle_*（1.7.0）, blood_gem_*, tavern_spell_*, tavern_minion_*, tavern_elemental_*（1.8.0）, blood_gem_barrage_*（1.9.0。強化はそれぞれ attack, health, attack_after, health_after）, undead_*, beast_*（1.13.0）, automaton_count, automaton_count_after（1.13.0）, hero_power_card_id, hero_power_name, additional_hero_power_card_id, additional_hero_power_name（1.12.0。`hero_powers[]` のメインと追加の枠） |
+| `combats` | game_id, turn | opponent_player_id, opponent_hero_card_id, opponent_hero_base_card_id, opponent_health, opponent_armor, opponent_tavern_tier（1.5.0）, opponent_board_size, opponent_board_attack, opponent_board_health, result, damage_dealt, damage_taken, bb_win, bb_tie, bb_loss, bb_avg_damage, opponent_deity_*（1.2.0）, opponent_beetle_*（1.7.0）, opponent_blood_gem_*, opponent_tavern_spell_*, opponent_tavern_minion_*, opponent_tavern_elemental_*（1.8.0）, opponent_blood_gem_barrage_*（1.9.0）, opponent_undead_*, opponent_beast_*（1.13.0）, opponent_automaton_count, opponent_automaton_count_after（1.13.0） |
 | `board_minions` | game_id, turn, side, position | card_id, name, tier, attack, health, golden, keywords, divine_shields（1.3.x 以前は keywords から 0/1）, minion_types。side は `player`（board_end_of_shop）/ `opponent`（opponent_board） |
 | `opponents` | game_id, player_id | hero_card_id, hero_base_card_id, placement, estimated_placement, eliminated_turn, final_tavern_tier, final_health |
 | `discovers` | game_id, turn | source（`hero_power` / `triple`。1.11.0 から `trinket` / `card` も）, card_id, name, source_card_id（1.11.0）（events.jsonl の `discover`。1.1.0） |
