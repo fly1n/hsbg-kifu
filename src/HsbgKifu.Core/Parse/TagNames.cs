@@ -8,7 +8,18 @@ namespace HsbgKifu.Parse;
 /// </summary>
 public static class TagNames
 {
-    private static readonly Dictionary<string, int> Tags = NamesOf<GameTag>();
+    private static readonly Dictionary<string, int> Tags = BuildTags();
+
+    /// <summary>
+    /// HearthDb の GameTag に無いが Power.log に名前で出るタグ（retail の新しいタグ）。
+    /// KEYWORD_RESILIENT は 4983（隠れた状態の keywords.resilient に使う）。
+    /// </summary>
+    private static Dictionary<string, int> BuildTags()
+    {
+        var tags = NamesOf<GameTag>();
+        tags["KEYWORD_RESILIENT"] = 4983;
+        return tags;
+    }
 
     private static readonly Dictionary<int, Dictionary<string, int>> Values = new()
     {

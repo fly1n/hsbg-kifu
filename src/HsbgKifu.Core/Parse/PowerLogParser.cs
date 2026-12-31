@@ -19,6 +19,13 @@ public sealed class PowerLogParser
 
     private static readonly Regex BracketId = new(@" id=(\d+) zone=", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    // ログに番号で出る BLOCK_START の BlockType（Python 参照実装の BLOCK_TYPE_NAMES と同じ）。
+    private static readonly Dictionary<string, string> BlockTypeNames = new(StringComparer.Ordinal)
+    {
+        ["1"] = "ATTACK", ["2"] = "JOUST", ["3"] = "POWER", ["5"] = "TRIGGER", ["6"] = "DEATHS", ["7"] = "PLAY",
+        ["8"] = "FATIGUE", ["10"] = "REVEAL_CARD", ["11"] = "GAME_RESET", ["12"] = "MOVE_MINION", ["13"] = "DECK_ACTION",
+    };
+
     private readonly PowerGameListener[] _listeners;
     private readonly IKifuLog _log;
 
@@ -171,11 +178,17 @@ public sealed class PowerLogParser
         if (t.StartsWith("BLOCK_START ", StringComparison.Ordinal))
         {
             _blockDepth++;
-            var blockType = Between(t, "BlockType=", " ") ?? "";
+            var blockType = NormalizeBlockType(Between(t, "BlockType=", " "));
             var source = Resolve(Between(t, " Entity=", " EffectCardId="));
             var targetText = Between(t, " Target=", " SubOption=");
             var target = targetText is null or "0" ? null : Resolve(targetText);
-            Raise(l => l.OnBlockStart(Game, blockType, source, target));
+            var effectCardId = TokenAfter(t, " EffectCardId=") ?? "";
+            var effectIndex = IntAfter(t, " EffectIndex=");
+            var subOptionText = TokenAfter(t, " SubOption=");
+            var subOption = int.TryParse(subOptionText, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var so) ? so : -1;
+            var triggerKeyword = NormalizeTriggerKeyword(TokenAfter(t, " TriggerKeyword="));
+            var info = new BlockStartInfo(blockType, source, target, effectCardId, effectIndex, subOption, triggerKeyword);
+            Raise(l => l.OnBlockStart(Game, info));
             return;
         }
         if (t == "BLOCK_END")
@@ -189,7 +202,20 @@ public sealed class PowerLogParser
             _metaDamage = IntAfter(t, "Data=");
             return;
         }
-        // ほかの META_DATA / SUB_SPELL_START / Targets[] などは今は使わない
+        if (t.StartsWith("SUB_SPELL_START", StringComparison.Ordinal))
+        {
+            var guid = TokenAfter(t, "SpellPrefabGUID=") ?? "";
+            var sourceText = TokenAfter(t, " Source=");
+            var sourceId = 0;
+            if (!string.IsNullOrEmpty(sourceText))
+            {
+                if (int.TryParse(sourceText, out var sid)) sourceId = sid;
+                else sourceId = Resolve(sourceText)?.Id ?? 0;
+            }
+            Raise(l => l.OnSubSpellStart(Game, guid, sourceId));
+            return;
+        }
+        // ほかの META_DATA / Targets[] などは今は使わない
     }
 
     private void Begin(Entity e, TagChangeKind kind)
@@ -240,7 +266,10 @@ public sealed class PowerLogParser
             return;
         }
         var prev = e.SetTag(tag, value);
+        Raise(l => l.OnTagApplied(game, e, tag, value, kind));
         if (prev == value) return;
+        // HDT の Entity.Info.Turn: ZONE が変わったときの BG のターン番号（ゲームの Entity 以外）
+        if (tag == (int)GameTag.ZONE && e.Id > 3) e.Turn = game.TurnNumber;
         Raise(l => l.OnTagChanged(game, e, tag, prev, value, kind));
         if (kind != TagChangeKind.TagChange) return;
 
@@ -472,6 +501,36 @@ public sealed class PowerLogParser
         var rest = s[(i + start.Length)..];
         var sp = rest.IndexOf(' ');
         return sp < 0 ? rest : rest[..sp];
+    }
+
+    private static string? TokenAfter(string s, string key)
+    {
+        var i = s.IndexOf(key, StringComparison.Ordinal);
+        if (i < 0) return null;
+        i += key.Length;
+        var j = s.IndexOf(' ', i);
+        return j < 0 ? s[i..] : s[i..j];
+    }
+
+    private static string NormalizeBlockType(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return "";
+        return BlockTypeNames.TryGetValue(raw, out var name) ? name : raw;
+    }
+
+    /// <summary>
+    /// TriggerKeyword を DEATHRATTLE / TRIGGER_VISUAL に正規化する（Power.log は名前のことも番号のこともある。
+    /// 217 = DEATHRATTLE、32 = TRIGGER_VISUAL）。TAG_NOT_SET・空・その他のキーワードは null。
+    /// </summary>
+    private static string? NormalizeTriggerKeyword(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return null;
+        return raw switch
+        {
+            "DEATHRATTLE" or "217" => "DEATHRATTLE",
+            "TRIGGER_VISUAL" or "32" => "TRIGGER_VISUAL",
+            _ => null,
+        };
     }
 
     private static int IntAfter(string s, string key)

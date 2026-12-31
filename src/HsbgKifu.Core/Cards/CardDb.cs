@@ -4,7 +4,15 @@ using HearthDb.Enums;
 namespace HsbgKifu.Cards;
 
 /// <summary>1 枚のカードの情報（プラグインが HearthDb の Card から読んでいたもの）。</summary>
-public sealed record CardInfo(string CardId, int DbfId, string? Name, int TechLevel, Race Race, Race SecondaryRace, int Attack, int Health);
+public sealed record CardInfo(string CardId, int DbfId, string? Name, int TechLevel, Race Race, Race SecondaryRace, int Attack, int Health)
+{
+    /// <summary>CARDTYPE（ミニオン = 4、エンチャント = 6）。</summary>
+    public CardType Type { get; init; }
+    /// <summary>種族（1 つ目と 2 つ目以降。HearthstoneJSON の races と同じ集合）。</summary>
+    public IReadOnlyList<Race> Races { get; init; } = Array.Empty<Race>();
+    /// <summary>BACON_TRIPLED_BASE_MINION_ID（金色 → 基本のミニオンの DBF ID。無ければ 0）。</summary>
+    public int NormalDbfId { get; init; }
+}
 
 /// <summary>
 /// カードの情報。HDT が hearthstonejson から更新し続ける <c>%APPDATA%\HearthstoneDeckTracker\CardDefs\CardDefs.base.xml</c> を読む（HDT を使い続ける前提。docs/research.md §4）。
@@ -17,6 +25,7 @@ public sealed class CardDb
     private const int CardNameTag = (int)GameTag.CARDNAME;
     private readonly Dictionary<string, CardInfo> _byCardId = new(StringComparer.Ordinal);
     private readonly Dictionary<int, CardInfo> _byDbfId = new();
+    private readonly Dictionary<string, string> _normalByCardId = new(StringComparer.Ordinal);
 
     public static readonly CardDb Empty = new();
 
@@ -34,6 +43,44 @@ public sealed class CardDb
 
     public CardInfo? ByDbfId(int? dbfId) => dbfId is { } d && _byDbfId.TryGetValue(d, out var c) ? c : null;
 
+    public bool HasCard(string? cardId) => cardId != null && _byCardId.ContainsKey(cardId);
+
+    /// <summary>DBF ID → CardID。無ければ null。</summary>
+    public string? CardIdOfDbf(int dbfId) => _byDbfId.TryGetValue(dbfId, out var c) ? c.CardId : null;
+
+    public int DbfIdOfCard(string? cardId) => cardId != null && _byCardId.TryGetValue(cardId, out var c) ? c.DbfId : 0;
+
+    /// <summary>金色カードの基本カード ID（無ければ null）。</summary>
+    public string? NormalIdOf(string? cardId) => cardId != null && _normalByCardId.TryGetValue(cardId, out var n) ? n : null;
+
+    public bool HasNormalId(string? cardId) => cardId != null && _normalByCardId.ContainsKey(cardId);
+
+    /// <summary>種族に MECHANICAL か ALL を含むか（BG の「機械」判定）。</summary>
+    public bool IsMechanicalOrAll(string? cardId)
+    {
+        var c = ByCardId(cardId);
+        if (c == null) return false;
+        foreach (var r in c.Races)
+            if (r == Race.MECHANICAL || r == Race.ALL) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// CardID の正規化（Python 参照実装の CardDB.canonical）。カード DB に無い・ティア 0 の ID には BG_ を付け、
+    /// 金色なら基本カードに戻す。BG_ を付けても見つからない Minion 派生クラスの CardID はそのまま使う。
+    /// </summary>
+    public string CanonicalCardId(string? text)
+    {
+        if (text == null) text = "Unknown";
+        var c = ByCardId(text);
+        var fixedId = c == null || c.TechLevel == 0 ? "BG_" + text : text;
+        if (_byCardId.ContainsKey(fixedId))
+            return _normalByCardId.TryGetValue(fixedId, out var n) ? n : fixedId;
+        if (HiddenCardData.MinionCtorIds.Contains(text))
+            return _normalByCardId.TryGetValue(text, out var n2) ? n2 : text;
+        return fixedId;
+    }
+
     public static CardDb Load(string? path = null)
     {
         path ??= DefaultPath;
@@ -47,6 +94,7 @@ public sealed class CardDb
             if (reader.Name == "CardDefs" && int.TryParse(reader.GetAttribute("build"), out var build)) db.Build = build;
             else if (reader.Name == "Entity") db.ReadEntity(reader);
         }
+        db.BuildNormalMap();
         return db;
     }
 
@@ -56,7 +104,8 @@ public sealed class CardDb
         _ = int.TryParse(reader.GetAttribute("ID"), out var dbfId);
         if (string.IsNullOrEmpty(cardId) || reader.IsEmptyElement) return;
         string? name = null;
-        int techLevel = 0, race = 0, attack = 0, health = 0;
+        int techLevel = 0, race = 0, attack = 0, health = 0, normalDbf = 0;
+        CardType type = default;
         var raceTags = new List<Race>();
         var depth = reader.Depth;
         while (reader.Read() && !(reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth))
@@ -76,13 +125,33 @@ public sealed class CardDb
                 case GameTag.CARDRACE: race = value; break;
                 case GameTag.ATK: attack = value; break;
                 case GameTag.HEALTH: health = value; break;
+                case GameTag.CARDTYPE: type = (CardType)value; break;
+                case GameTag.BACON_TRIPLED_BASE_MINION_ID: normalDbf = value; break;
             }
         }
         var primary = (Race)race;
         var secondary = raceTags.FirstOrDefault(x => x != primary, Race.INVALID);
-        var info = new CardInfo(cardId, dbfId, name, techLevel, primary, secondary, attack, health);
+        var races = new List<Race>();
+        if (primary != Race.INVALID) races.Add(primary);
+        foreach (var r in raceTags)
+            if (r != Race.INVALID && !races.Contains(r)) races.Add(r);
+        var info = new CardInfo(cardId, dbfId, name, techLevel, primary, secondary, attack, health)
+        {
+            Type = type,
+            Races = races,
+            NormalDbfId = normalDbf,
+        };
         _byCardId[cardId] = info;
         if (dbfId > 0) _byDbfId[dbfId] = info;
+    }
+
+    private void BuildNormalMap()
+    {
+        foreach (var (cardId, info) in _byCardId)
+        {
+            if (info.NormalDbfId > 0 && _byDbfId.TryGetValue(info.NormalDbfId, out var normal))
+                _normalByCardId[cardId] = normal.CardId;
+        }
     }
 
     /// <summary>LocString の Tag の中の &lt;enUS&gt;。</summary>

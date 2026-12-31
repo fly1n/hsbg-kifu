@@ -9,6 +9,7 @@ namespace HsbgKifu.Parse;
 public sealed class Entity
 {
     private readonly Dictionary<int, int> _tags = new();
+    private readonly HashSet<int> _changedTags = new();
 
     public Entity(int id) => Id = id;
 
@@ -28,6 +29,11 @@ public sealed class Entity
 
     public IReadOnlyDictionary<int, int> Tags => _tags;
 
+    /// <summary>
+    /// ZONE が最後に変わったときのターン番号（HDT の Entity.Info.Turn。BG のヒーローパワーが今のターンに作ったミニオンを探すのに使う）。
+    /// </summary>
+    public int Turn { get; internal set; }
+
     public int GetTag(GameTag tag) => GetTag((int)tag);
     public int GetTag(int tag) => _tags.TryGetValue(tag, out var v) ? v : 0;
 
@@ -38,8 +44,14 @@ public sealed class Entity
     {
         var prev = GetTag(tag);
         _tags[tag] = value;
+        if (prev != value) _changedTags.Add(tag);
         return prev;
     }
+
+    /// <summary>
+    /// 値が 0 以外から変わったことがあるタグか（Python 参照実装の <c>tag in entity.tags</c> と同じ意味）。
+    /// </summary>
+    public bool HasChangedTag(int tag) => _changedTags.Contains(tag);
 
     public Zone Zone => (Zone)GetTag(GameTag.ZONE);
     public bool IsInZone(Zone zone) => Zone == zone;

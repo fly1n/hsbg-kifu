@@ -54,6 +54,40 @@ namespace HsbgKifu.Tests
         }
 
         [Fact]
+        public void HiddenLog_IsValid()
+        {
+            var log = SampleLogs.Complete();
+            log.Turns[0].Hidden = new HiddenTurn
+            {
+                Human = new HiddenSide
+                {
+                    Hand = new List<HiddenMinion>
+                    {
+                        new() { Id = "BG21_000", Attack = 1, Health = 1, Keywords = new List<string>() },
+                    },
+                    Board = new List<HiddenMinion>(),
+                    Quests = new List<HiddenQuest>
+                    {
+                        new() { Card = "BG24_Quest_1", Reward = "BG24_Reward", Progress = 1, Goal = 5 },
+                    },
+                    Rewards = new List<string>(),
+                    Secrets = new List<string>(),
+                    Powers = new List<HiddenPower>
+                    {
+                        new() { Card = "TB_BaconShop_HP_103", UsesTurn = 0, Data = 0 },
+                    },
+                    Stats = new HiddenStats(),
+                },
+                Opponent = new HiddenSide
+                {
+                    Deity = new HiddenDeity { Card = "BG24_Deity", Attack = 1, Health = 1, Golden = false },
+                },
+            };
+            var errors = Validate(log);
+            Assert.True(errors.Length == 0, string.Join("\n", errors));
+        }
+
+        [Fact]
         public void InvalidPlacement_IsRejected()
         {
             var log = SampleLogs.Complete();

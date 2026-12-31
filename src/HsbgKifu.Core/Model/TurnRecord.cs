@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Newtonsoft.Json;
 
 namespace HsbgKifu.Model
 {
@@ -51,6 +52,9 @@ namespace HsbgKifu.Model
         /// <summary>この対戦中に召喚した先祖の自動機械の数（Ancestral Automaton Player Enchant BG_TTN_401pe）。無ければ null。schema 1.13.0 で追加</summary>
         public CounterRecord? Automaton { get; set; }
         public CombatRecord? Combat { get; set; }
+        /// <summary>戦闘開始時の隠れた状態（手札・盤面・ヒーローパワーなど）。取れなければ null。schema 1.14.0 で追加</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public HiddenTurn? Hidden { get; set; }
     }
 
     /// <summary>

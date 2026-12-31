@@ -17,6 +17,9 @@ public enum TagChangeKind
     TagChange,
 }
 
+/// <summary>BLOCK_START の詳細（<c>TriggerKeyword</c> は DEATHRATTLE / TRIGGER_VISUAL だけに正規化。それ以外は null）。</summary>
+public sealed record BlockStartInfo(string BlockType, Entity? Source, Entity? Target, string EffectCardId, int EffectIndex, int SubOption, string? TriggerKeyword);
+
 /// <summary>
 /// <see cref="PowerLogParser"/> が知らせる出来事。行を状態に当てはめた<b>後</b>に呼ぶので、受け手は <see cref="PowerGame"/> の今の状態を読める。
 /// HDT の GameEvents との対応は docs/research.md §3。使うものだけ上書きする。
@@ -37,6 +40,12 @@ public abstract class PowerGameListener
 
     /// <summary>タグの値が変わった（同じ値の上書きでは呼ばない）。</summary>
     public virtual void OnTagChanged(PowerGame game, Entity entity, int tag, int previous, int value, TagChangeKind kind) { }
+
+    /// <summary>
+    /// タグの行を 1 つ当てはめた（同じ値の上書きも含む）。<see cref="OnTagChanged"/> と違い、値が変わらなくても呼ぶ。
+    /// HIDE_ENTITY を無視する読み手（隠れた状態の再構築。Python 参照実装と同じ）向け。
+    /// </summary>
+    public virtual void OnTagApplied(PowerGame game, Entity entity, int tag, int value, TagChangeKind kind) { }
 
     /// <summary>
     /// GameEntity の TURN が変わった（TAG_CHANGE）。BG では奇数 = ショップの始まり（HDT の OnTurnStart(Player)）、
@@ -75,11 +84,15 @@ public abstract class PowerGameListener
     public virtual void OnBatchEnd(PowerGame game, bool packetEnd) { }
 
     /// <summary>
-    /// BLOCK_START。<paramref name="target"/> は <c>Target=</c> の Entity（無ければ null）。
-    /// ショップで自分が出す PLAY ブロック（購入・売却・リロールのボタン、手札のカード）はプレイヤーの操作そのもので、購入・売却では対象のミニオンが Target に入る。
+    /// BLOCK_START。ショップで自分が出す PLAY ブロック（購入・売却・リロールのボタン、手札のカード）はプレイヤーの操作そのもので、
+    /// 購入・売却では対象のミニオンが Target に入る。EffectCardId / TriggerKeyword なども含む。
+    /// TriggerKeyword は DEATHRATTLE / TRIGGER_VISUAL だけに正規化する（それ以外は null）。
     /// </summary>
-    public virtual void OnBlockStart(PowerGame game, string blockType, Entity? source, Entity? target) { }
+    public virtual void OnBlockStart(PowerGame game, BlockStartInfo block) { }
     public virtual void OnBlockEnd(PowerGame game) { }
+
+    /// <summary>SUB_SPELL_START（<c>SpellPrefabGUID=...</c> と <c>Source=</c> の Entity ID）。</summary>
+    public virtual void OnSubSpellStart(PowerGame game, string guid, int sourceId) { }
 
     /// <summary>GameEntity の STATE が COMPLETE になった（HDT の OnGameEnd）。</summary>
     public virtual void OnGameEnded(PowerGame game) { }

@@ -75,6 +75,8 @@
   `turns[].beast` / `combat.opponent_beast`（ビーストの強化。`BG34_Giant_362pe`）、`turns[].automaton` / `combat.opponent_automaton`（召喚した先祖の自動機械の数。`BG_TTN_401pe`）。
   どれも任意キー（`1.12.x` 以前のログには無い。下の「この対戦中の強化」節）。`automaton` は回数なので `{ "count", "count_after_combat" }` の形（`buff_stats` ではない）。
   events.jsonl の `shop_end` に undead_attack / undead_health / beast_attack / beast_health / automaton_count、`combat_end` に `*_after` と `opponent_*`
+- 2026-12-28 `1.14.0`（ローカル版 hsbg-kifu）: `turns[].hidden`（戦闘開始時の隠れた状態。両プレイヤーの手札・盤面・ヒーローパワー・クエストと報酬・秘策・永続効果・神祇・プレイヤーのカウンタ）を追加。
+  任意キー（`1.13.x` 以前のログ、HDT プラグインの記録には無い。下の「隠れた状態」節）。書くのは hsbg-kifu の PowerReplay だけで、HDT プラグインは書かない
 
 ## 設計方針
 - 1 ゲーム = 1 JSON。人間が読めて、AI にそのまま渡せる粒度
@@ -452,6 +454,39 @@
 - 見分け方（Power.log）: アイスブロックの Entity が戦闘中に `ZONE=GRAVEYARD` に移ったら発動。持ち主はそのときの `CONTROLLER`。
   相手のアイスブロックは戦闘ごとに複製され、複製の `CONTROLLER` は相手役のプレイヤー。発動しなければ墓地を経ずに `REMOVEDFROMGAME` に移る。
   プラグインの power.log.gz 242 ゲーム（2,917 戦闘）で、自分の発動 6 件と相手の発動 1 件がすべてこの方法で見つかり、ほかの戦闘では立たなかった（hsbg-kifu の docs/research.md §3.1）
+
+### 隠れた状態（`turns[].hidden`、1.14.0）
+
+戦闘開始時の両プレイヤーの隠れた状態。クライアントに出ない情報（相手の手札、盤面のエンチャント、相手のヒーローパワーの残り回数など）を
+戦闘のシミュレーションに渡すためのもの。`combat_start` の時点（戦闘開始のタグ 3533 / 2022 が 1 → 0）の状態を取り、戦闘中の召喚・タグの変化で
+合体した自動機械とカニのデスラトル数を数え直す。`turns[]` の要素にだけ入り、`.cards.json` や events.jsonl には書かない。
+
+- 形: `{ "human": hidden_side, "opponent": hidden_side }`。`combat_start` を観測できなかったターンは `hidden` キーを書かない（任意キー）
+- `hidden_side`:
+
+| キー | 意味 |
+|---|---|
+| `hand` | 手札のミニオン（`hidden_minion` の配列。自分はミニオンだけ、相手は見えているものだけ） |
+| `board` | 盤面のミニオン（`hidden_minion` の配列。左から順） |
+| `owed` | 「空きがあれば召喚」の予約（タヴィッシュのロック・アンド・ロードなど。`hidden_minion` の配列）。無ければキーを省略 |
+| `powers` | ヒーローパワー（`hidden_power` の配列）。1 つも無ければキーを省略 |
+| `quests` | クエストとクエスト報酬（`hidden_quest` の配列。クエストは `card` / `reward` / `progress` / `goal`、獲得済みの報酬は `reward` だけ） |
+| `rewards` | 獲得済みのクエスト報酬の card_id（配列。重複なし） |
+| `secrets` | 秘策の card_id の配列 |
+| `effects` | 永続効果の重なり（`{ "card", "stacks" }` の配列）。無ければキーを省略 |
+| `deity` | 神祇（`{ "card", "attack", "health", "golden" }`）。無ければキーを省略 |
+| `stats` | 「この対戦中」のプレイヤーのカウンタ（`hidden_stats`）。プレイヤーの Entity を取れなければキーを省略 |
+
+- `hidden_minion`: `id`（正規化した card_id。ティア 0 やカード DB に無いものは `BG_` を付け、金色は基本カードに戻す）、`attack`、`health`（DAMAGE を引いた値）、
+  `golden`、`keywords`（`taunt` / `divine_shield` / `cleave` / `poisonous` / `venomous` / `windfury` / `mega_windfury` / `stealth` / `reborn` / `resilient` をこの順で）は常にある。
+  任意で `buffs`（`{ "id", "attack", "health" }` の配列）、`script`（`TAG_SCRIPT_DATA_NUM_1..4` と 0, 0 の 6 個）、`modular`（`{ "id" }`）、`deathrattles`（card_id の配列。トークンを解決できたものだけ）を持つ
+- `hidden_power`: `card`、`uses_turn`（0/1。EXHAUSTED または BACON_HERO_POWER_ACTIVATED）、`data`（`TAG_SCRIPT_DATA_NUM_1`）。
+  `BG25_HERO_103p` が `uses_turn=1` で `data` が 0 でないときは `target`（`board` の添字、0 始まり。対象のミニオン）を付ける
+- `hidden_stats`: `battlecries_triggered`, `elementals_played`, `elem_give_atk`, `elem_give_hp`, `eternal_knight_deaths`, `knight_bonus`, `undead_atk`, `undead_hp`,
+  `gem_atk`, `gem_hp`, `spell_atk`, `spell_hp`, `race_bonus`（`[[1, attack, health]]` または `[]`。ビースト）, `tavern_spells_cast`, `beetle_atk`, `beetle_hp`,
+  `magnetized`, `golden_played`, `lobster_bonus`, `deathrattles_triggered`, `cards_discarded`, `volumizer_atk`, `volumizer_hp`, `growing_ooze_bonus` を常に持ち、
+  `damage_taken_total`（1853）は 0 より大きいときだけ
+- 省略する任意キーは null を書かない（`null` と `[]` を区別する。`hand` / `board` / `quests` / `rewards` / `secrets` は空でも常に配列）
 
 ### 必須フィールド（`status: "complete"` のとき）
 `schema_version`, `status`, `generator.plugin_version`, `game.game_id`, `game.started_at`, `game.ended_at`,

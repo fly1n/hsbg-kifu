@@ -15,9 +15,10 @@ internal sealed class ActionTruth : PowerGameListener
 
     public readonly Dictionary<int, Counts> ByTurn = new();
 
-    public override void OnBlockStart(PowerGame game, string blockType, Entity? source, Entity? target)
+    public override void OnBlockStart(PowerGame game, BlockStartInfo block)
     {
-        if (blockType != "PLAY" || source == null || game.LocalPlayerId is not { } me || !source.IsControlledBy(me)) return;
+        var source = block.Source;
+        if (block.BlockType != "PLAY" || source == null || game.LocalPlayerId is not { } me || !source.IsControlledBy(me)) return;
         if (game.GameEntityTurn % 2 != 1) return; // ショップ中だけ
         var turn = game.TurnNumber;
         if (!ByTurn.TryGetValue(turn, out var c)) ByTurn[turn] = c = new Counts();
