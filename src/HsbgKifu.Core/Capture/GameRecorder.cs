@@ -34,6 +34,7 @@ public sealed class GameRecorder : PowerGameListener
     private readonly KifuCards _cards;
     private readonly RecorderOptions _options;
     private readonly IKifuLog _log;
+    private readonly HiddenTracker _hidden;
 
     private GameLog? _record;
     private bool _active;
@@ -104,6 +105,10 @@ public sealed class GameRecorder : PowerGameListener
         _meta = meta;
         _currentMeta = meta;
         _cards = new KifuCards(cards);
+        _hidden = new HiddenTracker(cards, (turn, snap) =>
+        {
+            if (_record != null) GetOrAddTurn(turn).Hidden = snap;
+        });
         _options = options ?? new RecorderOptions();
         _log = log ?? NullKifuLog.Instance;
         PlayerBuffKind.UseCards(cards);
@@ -125,6 +130,7 @@ public sealed class GameRecorder : PowerGameListener
 
     public override void OnGameCreated(PowerGame game)
     {
+        _hidden.OnGameCreated(game);
         if (_record != null)
         {
             // 2 つ目の CREATE_GAME = Hearthstone が落ちた後の再接続。同じ記録を続ける
@@ -162,6 +168,7 @@ public sealed class GameRecorder : PowerGameListener
 
     public override void OnGameSetupDone(PowerGame game)
     {
+        _hidden.OnGameSetupDone(game);
         if (!_resumePending || !_active || _record == null || game != _game) return;
         _resumePending = false;
         ContinueAfterReconnect(game);
@@ -333,16 +340,18 @@ public sealed class GameRecorder : PowerGameListener
         }
     }
 
-    public override void OnBlockStart(PowerGame game, string blockType, Entity? source, Entity? target)
+    public override void OnBlockStart(PowerGame game, BlockStartInfo block)
     {
+        _hidden.OnBlockStart(game, block);
         ShopBlockActions.Action? action = null;
-        if (_active && _shopPhase && blockType == "PLAY" && source != null && game.LocalPlayerId is { } me && source.IsControlledBy(me))
-            action = _blockActions.Record(source, target);
+        if (_active && _shopPhase && block.BlockType == "PLAY" && block.Source != null && game.LocalPlayerId is { } me && block.Source.IsControlledBy(me))
+            action = _blockActions.Record(block.Source, block.Target);
         _openBlocks.Push(action);
     }
 
     public override void OnBlockEnd(PowerGame game)
     {
+        _hidden.OnBlockEnd(game);
         if (_openBlocks.Count == 0) return;
         // 操作のブロックが終わった時点のゴールド（プラグインの gold_after と同じく操作の後）
         if (_openBlocks.Pop() is not { } a || !_active || _record == null) return;
@@ -383,6 +392,7 @@ public sealed class GameRecorder : PowerGameListener
         if (turn > 0)
         {
             CaptureCombat(game, turn);
+            _hidden.StartSnapshot(turn);
             _opponentBoardRecheckAt = game.LastTime.AddMilliseconds(700);
         }
         ObserveDeity(game);
@@ -406,6 +416,18 @@ public sealed class GameRecorder : PowerGameListener
     /// 持ち主はその時の CONTROLLER で決める。相手のアイスブロックは戦闘ごとに複製され、複製の CONTROLLER は相手役のプレイヤー
     /// （発動しなければ墓地を経ずに REMOVEDFROMGAME に移る）。docs/research.md §3.1「ダメージ」
     /// </summary>
+    public override void OnTagApplied(PowerGame game, Entity entity, int tag, int value, TagChangeKind kind)
+        => _hidden.OnTagApplied(game, entity, tag, value, kind);
+
+    public override void OnEntityUpdated(PowerGame game, Entity entity, TagChangeKind kind)
+        => _hidden.OnEntityUpdated(game, entity, kind);
+
+    public override void OnLocalPlayerKnown(PowerGame game, int playerId)
+        => _hidden.OnLocalPlayerKnown(game, playerId);
+
+    public override void OnSubSpellStart(PowerGame game, string guid, int sourceId)
+        => _hidden.OnSubSpellStart(game, guid, sourceId);
+
     public override void OnTagChanged(PowerGame game, Entity entity, int tag, int previous, int value, TagChangeKind kind)
     {
         if (_active && tag == (int)GameTag.BACON_ALT_TAVERN_IN_PROGRESS && value == 0 && previous > 0 && entity == game.GameEntity)
@@ -444,6 +466,7 @@ public sealed class GameRecorder : PowerGameListener
         FinalizeHero(game, hero, turn);
         UpdateLobby(game, turn, final: true);
         if (interrupted) ResolveInterruptedCombat(_combatTurn, HealthAndArmor(hero));
+        _hidden.FinishPending();
         FillGameInfo(game);
 
         var placement = hero?.GetTag(GameTag.PLAYER_LEADERBOARD_PLACE) ?? 0;
@@ -478,6 +501,7 @@ public sealed class GameRecorder : PowerGameListener
     /// <summary>中継ログを読み終えた。ゲームの終わりが無かった（Hearthstone が落ちた・ログが切れた）なら未完了として閉じる。</summary>
     public void Finish()
     {
+        _hidden.FinishPending();
         if (!_active || _record == null) return;
         if (AbortedGame.IsBeforeFirstTurn(_record))
         {
@@ -622,6 +646,7 @@ public sealed class GameRecorder : PowerGameListener
         var message = $"reconnect: turn {combatTurn} combat ended while disconnected; result {outcome?.Result ?? "unknown"} inferred from health + armor " +
                       $"(mine {Show(_combatStartMine)} -> {Show(mineAfter)}, opponent {Show(opponentBefore)} -> {Show(opponentAfter)})";
         _record.Notes.Add(message);
+        _hidden.FinishPending(combatTurn);
         Emit("combat_end", combatTurn, F("result", c.Result), F("damage_dealt", c.DamageDealt), F("damage_taken", c.DamageTaken), F("inferred", true));
     }
 
@@ -1125,6 +1150,7 @@ public sealed class GameRecorder : PowerGameListener
         };
         CompleteDeity(game, rec, fields);
         CompleteBuffs(game, rec, fields, gameEnd);
+        _hidden.FinishPending(combatTurn);
         Emit("combat_end", combatTurn, fields.ToArray());
 
         if (crossCheck && hero != null && hero.HasTag(GameTag.BACON_WON_LAST_COMBAT) && outcome.Result != "tie")

@@ -1,0 +1,421 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HsbgKifu.Capture;
+using HsbgKifu.Cards;
+using HsbgKifu.Model;
+using HsbgKifu.Output;
+using HsbgKifu.Parse;
+using HsbgKifu.Watch;
+using Newtonsoft.Json.Linq;
+using Xunit;
+
+namespace HsbgKifu.Tests;
+
+public class HiddenStateTests
+{
+    private static CardDb FixtureCards(TempDir dir)
+    {
+        var path = System.IO.Path.Combine(dir.Path, "CardDefs.test.xml");
+        System.IO.File.WriteAllText(path, """
+<?xml version="1.0" encoding="utf-8"?>
+<CardDefs build="1">
+  <Entity CardID="BG21_000" ID="1001">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+    <Tag enumID="1440" value="1" name="TECH_LEVEL" type="Int"/>
+    <Tag enumID="200" value="17" name="CARDRACE" type="Int"/>
+  </Entity>
+  <Entity CardID="TEST_GOLD" ID="1002">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+    <Tag enumID="1440" value="1" name="TECH_LEVEL" type="Int"/>
+    <Tag enumID="1471" value="1001" name="BACON_TRIPLED_BASE_MINION_ID" type="Int"/>
+  </Entity>
+  <Entity CardID="TB_Bacon_Secrets_12" ID="1003">
+    <Tag enumID="202" value="5" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG24_Reward" ID="2000">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG_OldGod" ID="3001">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG24_Deity" ID="3000">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG28_825e" ID="5000">
+    <Tag enumID="202" value="6" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG24_Quest_1" ID="6000">
+    <Tag enumID="202" value="5" name="CARDTYPE" type="Int"/>
+  </Entity>
+</CardDefs>
+""");
+        return CardDb.Load(path);
+    }
+
+    [Fact]
+    public void SetTag_MatchesPythonSemantics()
+    {
+        var g = new HiddenState();
+        g.Reset();
+        g.Ensure(1);
+        g.GameEid = 1;
+        g.SetTag(1, HiddenTags.Turn, 3); // turn number = (3 + 1) / 2 = 2
+        g.LocalId = 2;
+        g.OppId = 10;
+
+        var src = g.Ensure(31);
+        g.SetTag(31, HiddenTags.Zone, 3);
+        g.SetTag(31, HiddenTags.Zone, 1);
+        Assert.Equal(2, src.Turn);
+
+        // 相手の手札に戻ったカード（SETASIDE 6 → PLAY 1、COPIED_FROM が手札の見えないカード）
+        var copy = g.Ensure(32);
+        g.SetTag(32, HiddenTags.Controller, 10);
+        g.SetTag(32, HiddenTags.CopiedFromEntityId, 31);
+        g.SetTag(32, HiddenTags.Zone, 6);
+        g.SetTag(32, HiddenTags.Zone, 1);
+        // 手札の元カードは zone 1 なのでマップされない
+        Assert.False(g.OppHandMap.ContainsKey(31));
+
+        var handSrc = g.Ensure(33);
+        g.SetTag(33, HiddenTags.Zone, 3);
+        var copy2 = g.Ensure(34);
+        g.SetTag(34, HiddenTags.Controller, 10);
+        g.SetTag(34, HiddenTags.CopiedFromEntityId, 33);
+        g.SetTag(34, HiddenTags.Zone, 6);
+        g.SetTag(34, HiddenTags.Zone, 1);
+        Assert.Equal(34, g.OppHandMap[33]);
+
+        // 同じ値の上書きは何もしない
+        var (_, changed) = g.SetTag(31, HiddenTags.Zone, 1);
+        Assert.False(changed);
+        // 0 に戻してもキーは残る（Python の tag in entity.tags）
+        g.SetTag(31, HiddenTags.TriggerVisual, 1);
+        g.SetTag(31, HiddenTags.TriggerVisual, 0);
+        Assert.True(src.ContainsTag(HiddenTags.TriggerVisual));
+        Assert.False(src.HasTag(HiddenTags.TriggerVisual));
+
+        // FAKE_ZONE は ZONE より優先
+        var m = g.Ensure(40);
+        g.SetTag(40, HiddenTags.Zone, 2);
+        g.SetTag(40, HiddenTags.FakeZone, 1);
+        Assert.True(g.IsInZone(m, 1));
+        Assert.False(g.IsInZone(m, 2));
+
+        Assert.Equal("BG32_172", HiddenState.ResolveDeathrattleToken("AutoAssembler.Deathrattle"));
+        Assert.Equal("BG32_172_G", HiddenState.ResolveDeathrattleToken("AutoAssembler.GoldenDeathrattle"));
+        Assert.Equal("BG_BOT_312", HiddenState.ResolveDeathrattleToken("ReplicatingMenace.Anything"));
+        Assert.Equal("BG27_004t2", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.Crab"));
+        Assert.Equal("BG27_004_Gt2", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.CrabGolden"));
+        Assert.Null(HiddenState.ResolveDeathrattleToken("GenericDeathrattles.Plants"));
+    }
+
+    private static HiddenState BuildSnapshotState(CardDb cards)
+    {
+        var g = new HiddenState();
+        g.Reset();
+        g.Ensure(1);
+        g.GameEid = 1;
+        g.SetTag(1, HiddenTags.Turn, 1);
+        g.Ensure(2);
+        g.SetTag(2, HiddenTags.PlayerId, 2);
+        g.Ensure(3);
+        g.SetTag(3, HiddenTags.PlayerId, 10);
+        g.LocalId = 2;
+        g.OppId = 10;
+
+        HiddenEntity Make(int id, string? cardId, int type, int controller, int zone, int zonePos = 0)
+        {
+            var e = g.Ensure(id);
+            e.CardId = cardId;
+            g.SetTag(id, HiddenTags.CardType, type);
+            g.SetTag(id, HiddenTags.Controller, controller);
+            g.SetTag(id, HiddenTags.Zone, zone);
+            if (zonePos != 0) g.SetTag(id, HiddenTags.ZonePosition, zonePos);
+            return e;
+        }
+
+        // 自分の盤面のミニオン（金色、耐性、挑発、聖盾、復活、スクリプト 3）
+        var m = Make(50, "BG21_000", 4, 2, 1, 1);
+        g.SetTag(50, HiddenTags.Atk, 5);
+        g.SetTag(50, HiddenTags.Health, 6);
+        g.SetTag(50, HiddenTags.Damage, 1);
+        g.SetTag(50, HiddenTags.Premium, 1);
+        g.SetTag(50, HiddenTags.Taunt, 1);
+        g.SetTag(50, HiddenTags.DivineShield, 1);
+        g.SetTag(50, HiddenTags.Reborn, 1);
+        g.SetTag(50, HiddenTags.KeywordResilient, 1);
+        g.SetTag(50, HiddenTags.Script1, 3);
+
+        // 付いているエンチャント: カニのデスラトル、固定の buff、latest_id のエンチャント
+        var e60 = Make(60, "BG27_004e", 6, 2, 1);
+        g.SetTag(60, HiddenTags.Attached, 50);
+        var e61 = Make(61, "BG30_MagicItem_962e", 6, 2, 1);
+        g.SetTag(61, HiddenTags.Attached, 50);
+        var e62 = Make(62, null, 6, 2, 1);
+        e62.LatestCardId = "BG28_825e";
+        g.SetTag(62, HiddenTags.Attached, 50);
+        g.SetTag(62, HiddenTags.Script1, 2);
+        g.SetTag(62, HiddenTags.Script2, 4);
+
+        Make(51, "BG21_000", 4, 2, 3, 1); // 自分の手札のミニオン
+        Make(52, "BG21_000", 4, 10, 3, 1); // 相手の手札のミニオン
+
+        var hp = Make(70, "TB_BaconShop_HP_103", 10, 2, 1);
+
+        // クエストと報酬、秘策、神祇、永続効果
+        var q = Make(80, "BG24_Quest_1", 5, 2, 7);
+        g.SetTag(80, HiddenTags.Quest, 1);
+        g.SetTag(80, HiddenTags.QuestRewardDbid, 2000);
+        g.SetTag(80, HiddenTags.QuestProgress, 2);
+        g.SetTag(80, HiddenTags.QuestProgressTotal, 5);
+        var claim = Make(82, "BG24_Reward", 40, 2, 1);
+        claim.LatestCardId = "BG24_Reward";
+        Make(81, "TB_Bacon_Secrets_12", 5, 2, 7);
+        g.SetTag(81, HiddenTags.Secret, 1);
+        Make(83, "BG_OldGod", 4, 2, 7);
+        g.SetTag(83, HiddenTags.Objective, 1);
+        g.SetTag(83, HiddenTags.EvolutionCardId, 3000);
+        g.SetTag(83, HiddenTags.OverwriteAtk, 7);
+        g.SetTag(83, HiddenTags.OverwriteHealth, 8);
+        Make(84, "BG24_Effect", 5, 2, 7);
+        g.SetTag(84, HiddenTags.Objective, 1);
+        Make(85, "BG24_Effect", 5, 2, 7);
+        g.SetTag(85, HiddenTags.Objective, 1);
+
+        // プレイヤーのカウンタ（プレイヤー Entity 2 のタグとエンチャント）
+        g.SetTag(2, HiddenTags.Battlecry, 7);
+        g.SetTag(2, HiddenTags.ElementalPlay, 2);
+        g.SetTag(2, HiddenTags.TotalDamageTaken, 4);
+        g.SetTag(2, HiddenTags.BloodGemAtk, 2);
+        g.SetTag(2, HiddenTags.BloodGemHp, 1);
+        var e90 = Make(90, "BG25_008pe", 6, 2, 1);
+        g.SetTag(90, HiddenTags.Attached, 2);
+        g.SetTag(90, HiddenTags.Script1, 3);
+        g.SetTag(90, HiddenTags.Script3, 5);
+        var e91 = Make(91, "BG26_159pe", 6, 2, 1);
+        g.SetTag(91, HiddenTags.Attached, 2);
+        g.SetTag(91, HiddenTags.Script1, 3);
+        g.SetTag(91, HiddenTags.Script2, 4);
+        return g;
+    }
+
+    [Fact]
+    public void SnapshotBuilder_CollectsHiddenState()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var state = BuildSnapshotState(cards);
+        var snap = new HiddenSnapshotBuilder(state, cards).Snapshot();
+
+        var human = snap.Human;
+        var minion = Assert.Single(human.Board);
+        Assert.Equal("BG21_000", minion.Id);
+        Assert.Equal(5, minion.Attack);
+        Assert.Equal(5, minion.Health);
+        Assert.True(minion.Golden);
+        Assert.Equal(new[] { "taunt", "divine_shield", "reborn", "resilient" }, minion.Keywords);
+        Assert.Equal(new[] { 3, 0, 0, 0, 0, 0 }, minion.Script);
+        Assert.Equal(new[] { "BG27_004t2" }, minion.Deathrattles);
+        Assert.Equal(2, minion.Buffs!.Count);
+        Assert.Equal("BG30_MagicItem_962e", minion.Buffs[0].Id);
+        Assert.Equal(("BG28_825e", 2, 4), (minion.Buffs[1].Id, minion.Buffs[1].Attack, minion.Buffs[1].Health));
+        Assert.Equal(50, minion.EntityId);
+
+        Assert.Equal("BG21_000", Assert.Single(human.Hand).Id);
+        Assert.Equal("BG21_000", Assert.Single(snap.Opponent.Hand).Id);
+        Assert.Empty(snap.Opponent.Board);
+
+        var power = Assert.Single(human.Powers!);
+        Assert.Equal("TB_BaconShop_HP_103", power.Card);
+        Assert.Equal(0, power.UsesTurn);
+        Assert.Null(power.Target);
+
+        Assert.Equal(2, human.Quests.Count);
+        Assert.Equal("BG24_Quest_1", human.Quests[0].Card);
+        Assert.Equal("BG24_Reward", human.Quests[0].Reward);
+        Assert.Equal(2, human.Quests[0].Progress);
+        Assert.Equal(5, human.Quests[0].Goal);
+        Assert.Null(human.Quests[1].Card);
+        Assert.Null(human.Quests[1].Progress);
+        Assert.Equal("BG24_Reward", human.Quests[1].Reward);
+        Assert.Equal(new[] { "BG24_Reward" }, human.Rewards);
+        Assert.Equal(new[] { "TB_Bacon_Secrets_12" }, human.Secrets);
+
+        Assert.Equal("BG24_Deity", human.Deity!.Card);
+        Assert.Equal(7, human.Deity.Attack);
+        Assert.Equal(8, human.Deity.Health);
+        Assert.False(human.Deity.Golden);
+        var effect = Assert.Single(human.Effects!);
+        Assert.Equal(("BG24_Effect", 2), (effect.Card, effect.Stacks));
+
+        var stats = human.Stats!;
+        Assert.Equal(7, stats.BattlecriesTriggered);
+        Assert.Equal(2, stats.ElementalsPlayed);
+        Assert.Equal(3, stats.EternalKnightDeaths);
+        Assert.Equal(5, stats.KnightBonus);
+        Assert.Equal(3, stats.GemAtk);
+        Assert.Equal(4, stats.GemHp);
+        Assert.Equal(4, stats.DamageTakenTotal);
+        Assert.Empty(stats.RaceBonus);
+        Assert.Equal(0, stats.GrowingOozeBonus);
+        Assert.NotNull(snap.Opponent.Stats);
+
+        // 金色カードは基本カードに戻る
+        Assert.Equal("BG21_000", cards.CanonicalCardId("TEST_GOLD"));
+        Assert.Equal("BG21_000", cards.CanonicalCardId("TEST_GOLD"));
+    }
+
+    private static HiddenState BuildPatcherState(CardDb cards)
+    {
+        var g = new HiddenState();
+        g.Reset();
+        g.Ensure(1);
+        g.GameEid = 1;
+        g.SetTag(1, HiddenTags.Turn, 1);
+        g.Ensure(2);
+        g.SetTag(2, HiddenTags.PlayerId, 2);
+        g.Ensure(3);
+        g.SetTag(3, HiddenTags.PlayerId, 10);
+        g.LocalId = 2;
+        g.OppId = 10;
+        var m = g.Ensure(50);
+        m.CardId = "BG21_000";
+        g.SetTag(50, HiddenTags.CardType, 4);
+        g.SetTag(50, HiddenTags.Controller, 2);
+        g.SetTag(50, HiddenTags.Zone, 1);
+        g.SetTag(50, HiddenTags.ZonePosition, 1);
+        g.SetTag(50, HiddenTags.Atk, 3);
+        g.SetTag(50, HiddenTags.Health, 3);
+        return g;
+    }
+
+    [Fact]
+    public void CombatPatcher_ReconcilesCrabDeathrattle()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var state = BuildPatcherState(cards);
+        var snap = new HiddenSnapshotBuilder(state, cards).Snapshot();
+        var blocks = new List<HiddenBlock>
+        {
+            new() { Type = "TRIGGER", Source = 50, CardId = "BG21_000", TriggerKeyword = "DEATHRATTLE" },
+        };
+        var patcher = new HiddenCombatPatcher(state, snap, blocks, cards);
+        state.SetTag(50, HiddenTags.Zone, 4); // 死んで墓地へ
+        patcher.OnFullEntity(60, "BG27_004t2", true);
+        state.Ensure(70); // タグ変化の対象は既存エンティティ
+        patcher.OnTagChange(70, 39, 0, 70, true); // 攻撃でフラッシュ
+        Assert.Equal(new[] { "BG27_004t2" }, Assert.Single(snap.Human.Board).Deathrattles);
+        Assert.True(Assert.Single(snap.Human.Board).Updated);
+    }
+
+    [Fact]
+    public void CombatPatcher_ReconcilesMagnetizedAutomaton()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var state = BuildPatcherState(cards);
+        var snap = new HiddenSnapshotBuilder(state, cards).Snapshot();
+        var blocks = new List<HiddenBlock>
+        {
+            new() { Type = "TRIGGER", Source = 50, CardId = "BG21_000", TriggerKeyword = "DEATHRATTLE" },
+        };
+        var patcher = new HiddenCombatPatcher(state, snap, blocks, cards);
+        state.SetTag(50, HiddenTags.Zone, 4);
+        var gold = state.Ensure(61);
+        gold.CardId = "BG_TTN_401_G";
+        patcher.OnFullEntity(61, "BG_TTN_401", true);
+        patcher.OnEnd();
+        Assert.Equal(new[] { "BG32_172_G" }, Assert.Single(snap.Human.Board).Deathrattles);
+    }
+
+    [Fact]
+    public void Recorder_EmitsHiddenAtCombatStartAndOmitsItOtherwise()
+    {
+        static string P(string time, string body) => $"D {time} GameState.DebugPrintPower() - {body}";
+        static string PL(string time) => $"D {time} GameState.DebugPrintPowerList() - Count=1";
+        static string G(string time, string body) => $"D {time} GameState.DebugPrintGame() - {body}";
+        const string T0 = "10:00:01.0000000";
+        var lines = new List<string>
+        {
+            PL(T0),
+            P(T0, "CREATE_GAME"),
+            P(T0, "    GameEntity EntityID=4"),
+            P(T0, "        tag=TURN value=0"),
+            P(T0, "    Player EntityID=5 PlayerID=2 GameAccountId=[hi=1 lo=2]"),
+            P(T0, "        tag=CARDTYPE value=PLAYER"),
+            P(T0, "        tag=PLAYER_ID value=2"),
+            P(T0, "        tag=RESOURCES value=3"),
+            P(T0, "    Player EntityID=6 PlayerID=10 GameAccountId=[hi=0 lo=0]"),
+            P(T0, "        tag=CARDTYPE value=PLAYER"),
+            P(T0, "        tag=PLAYER_ID value=10"),
+            P(T0, "        tag=BACON_DUMMY_PLAYER value=1"),
+            P(T0, "TAG_CHANGE Entity=4 tag=STATE value=RUNNING "),
+            G(T0, "GameType=GT_BATTLEGROUNDS"),
+            G(T0, "PlayerID=2, PlayerName=Me"),
+            G(T0, "PlayerID=10, PlayerName=Bobby"),
+            // ターン 1 ショップ → 戦闘開始
+            PL("10:01:00.0000000"),
+            P("10:01:00.0000000", "TAG_CHANGE Entity=GameEntity tag=TURN value=1"),
+            P("10:01:00.0000000", "FULL_ENTITY - Creating ID=200 CardID=BG21_000"),
+            P("10:01:00.0000000", "    tag=CARDTYPE value=MINION"),
+            P("10:01:00.0000000", "    tag=CONTROLLER value=10"),
+            P("10:01:00.0000000", "    tag=ZONE value=PLAY"),
+            P("10:01:00.0000000", "    tag=ZONE_POSITION value=1"),
+            P("10:01:00.0000000", "    tag=ATK value=3"),
+            P("10:01:00.0000000", "    tag=HEALTH value=3"),
+            P("10:01:00.0000000", "    tag=TAUNT value=1"),
+            PL("10:01:30.0000000"),
+            P("10:01:30.0000000", "TAG_CHANGE Entity=GameEntity tag=TURN value=2"),
+            P("10:01:30.0000000", "TAG_CHANGE Entity=GameEntity tag=3533 value=1 "),
+            P("10:01:30.0000000", "TAG_CHANGE Entity=GameEntity tag=3533 value=0 "),
+            PL("10:02:00.0000000"),
+            P("10:02:00.0000000", "TAG_CHANGE Entity=GameEntity tag=TURN value=3"),
+            P("10:02:00.0000000", "TAG_CHANGE Entity=4 tag=STATE value=COMPLETE "),
+        };
+        var meta = new SliceMeta
+        {
+            Session = "Hearthstone_2026_11_20_10_00_00",
+            CreateGameTime = "10:00:01.0000000",
+            GameType = "GT_BATTLEGROUNDS",
+            BuildNumber = 255790,
+            StartTime = new DateTimeOffset(new DateTime(2026, 11, 20, 10, 0, 1)),
+            EndTime = new DateTimeOffset(new DateTime(2026, 11, 20, 10, 20, 0)),
+        };
+        var recorder = new GameRecorder(meta, CardDb.Empty);
+        var clock = new SessionClock(SessionClock.ParseSessionName(meta.Session)!.Value);
+        var parser = new PowerLogParser(recorder);
+        foreach (var l in lines) parser.Feed(l, clock.ToDateTime(PowerLogLine.TimeOfDay(l)!.Value));
+        parser.Finish();
+        recorder.Finish();
+
+        var log = recorder.Record!;
+        var t1 = log.Turns.Single(t => t.Turn == 1);
+        Assert.NotNull(t1.Hidden);
+        var opp = Assert.Single(t1.Hidden!.Opponent.Board);
+        Assert.Equal("BG21_000", opp.Id);
+        Assert.Equal(3, opp.Attack);
+        Assert.Equal(new[] { "taunt" }, opp.Keywords);
+        Assert.NotNull(t1.Hidden.Human.Stats);
+        Assert.Null(t1.Hidden.Human.Powers);
+        var t2 = log.Turns.Single(t => t.Turn == 2);
+        Assert.Null(t2.Hidden);
+
+        var json = JObject.Parse(GameLogWriter.Serialize(log));
+        var hidden = Assert.IsType<JObject>(json["turns"]![0]!["hidden"]);
+        Assert.NotNull(hidden["human"]!["hand"]);
+        Assert.NotNull(hidden["human"]!["board"]);
+        Assert.NotNull(hidden["human"]!["quests"]);
+        Assert.NotNull(hidden["human"]!["rewards"]);
+        Assert.NotNull(hidden["human"]!["secrets"]);
+        Assert.NotNull(hidden["human"]!["stats"]);
+        Assert.Null(hidden["human"]!["powers"]);
+        Assert.Null(hidden["human"]!["deity"]);
+        Assert.DoesNotContain(hidden.Descendants().OfType<JValue>(), v => v.Type == JTokenType.Null);
+        Assert.DoesNotContain(hidden.Descendants().OfType<JProperty>(), p => p.Name == "powers" || p.Name == "deity");
+        Assert.Null(json["turns"]![1]!["hidden"]);
+        Assert.Equal("1.14.0", (string?)json["schema_version"]);
+    }
+}

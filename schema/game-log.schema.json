@@ -144,6 +144,7 @@
           "undead": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
           "beast": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/buff_stats" }] },
           "automaton": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/counter" }] },
+          "hidden": { "$ref": "#/definitions/hidden_turn" },
           "combat": {
             "type": ["object", "null"],
             "additionalProperties": false,
@@ -372,6 +373,149 @@
         "keywords": { "type": "array", "items": { "type": "string" } },
         "divine_shields": { "type": "integer", "minimum": 0 },
         "minion_types": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "hidden_turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["human", "opponent"],
+      "properties": {
+        "human": { "$ref": "#/definitions/hidden_side" },
+        "opponent": { "$ref": "#/definitions/hidden_side" }
+      }
+    },
+    "hidden_side": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hand", "board", "quests", "rewards", "secrets"],
+      "properties": {
+        "hand": { "type": "array", "items": { "$ref": "#/definitions/hidden_minion" } },
+        "board": { "type": "array", "items": { "$ref": "#/definitions/hidden_minion" } },
+        "owed": { "type": "array", "items": { "$ref": "#/definitions/hidden_minion" } },
+        "powers": { "type": "array", "items": { "$ref": "#/definitions/hidden_power" } },
+        "quests": { "type": "array", "items": { "$ref": "#/definitions/hidden_quest" } },
+        "rewards": { "type": "array", "items": { "type": "string" } },
+        "secrets": { "type": "array", "items": { "type": "string" } },
+        "effects": { "type": "array", "items": { "$ref": "#/definitions/hidden_effect" } },
+        "deity": { "$ref": "#/definitions/hidden_deity" },
+        "stats": { "$ref": "#/definitions/hidden_stats" }
+      }
+    },
+    "hidden_minion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "attack", "health", "golden", "keywords"],
+      "properties": {
+        "id": { "type": "string" },
+        "attack": { "type": "integer" },
+        "health": { "type": "integer" },
+        "golden": { "type": "boolean" },
+        "keywords": { "type": "array", "items": { "type": "string" } },
+        "buffs": { "type": "array", "items": { "$ref": "#/definitions/hidden_buff" } },
+        "script": { "type": "array", "items": { "type": "integer" }, "minItems": 6, "maxItems": 6 },
+        "modular": { "$ref": "#/definitions/hidden_modular" },
+        "deathrattles": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "hidden_buff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "attack", "health"],
+      "properties": {
+        "id": { "type": "string" },
+        "attack": { "type": "integer" },
+        "health": { "type": "integer" }
+      }
+    },
+    "hidden_modular": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string" }
+      }
+    },
+    "hidden_power": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card", "uses_turn", "data"],
+      "properties": {
+        "card": { "type": "string" },
+        "uses_turn": { "type": "integer", "minimum": 0 },
+        "data": { "type": "integer" },
+        "target": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "hidden_quest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reward"],
+      "properties": {
+        "card": { "type": "string" },
+        "reward": { "type": "string" },
+        "progress": { "type": "integer" },
+        "goal": { "type": "integer" }
+      }
+    },
+    "hidden_effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card", "stacks"],
+      "properties": {
+        "card": { "type": "string" },
+        "stacks": { "type": "integer" }
+      }
+    },
+    "hidden_deity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card", "attack", "health", "golden"],
+      "properties": {
+        "card": { "type": "string" },
+        "attack": { "type": "integer" },
+        "health": { "type": "integer" },
+        "golden": { "type": "boolean" }
+      }
+    },
+    "hidden_stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "battlecries_triggered", "elementals_played", "elem_give_atk", "elem_give_hp",
+        "eternal_knight_deaths", "knight_bonus", "undead_atk", "undead_hp", "gem_atk", "gem_hp",
+        "spell_atk", "spell_hp", "race_bonus", "tavern_spells_cast", "beetle_atk", "beetle_hp",
+        "magnetized", "golden_played", "lobster_bonus", "deathrattles_triggered", "cards_discarded",
+        "volumizer_atk", "volumizer_hp", "growing_ooze_bonus"
+      ],
+      "properties": {
+        "battlecries_triggered": { "type": "integer" },
+        "elementals_played": { "type": "integer" },
+        "elem_give_atk": { "type": "integer" },
+        "elem_give_hp": { "type": "integer" },
+        "eternal_knight_deaths": { "type": "integer" },
+        "knight_bonus": { "type": "integer" },
+        "undead_atk": { "type": "integer" },
+        "undead_hp": { "type": "integer" },
+        "gem_atk": { "type": "integer" },
+        "gem_hp": { "type": "integer" },
+        "spell_atk": { "type": "integer" },
+        "spell_hp": { "type": "integer" },
+        "race_bonus": {
+          "type": "array",
+          "items": { "type": "array", "items": { "type": "integer" } }
+        },
+        "tavern_spells_cast": { "type": "integer" },
+        "beetle_atk": { "type": "integer" },
+        "beetle_hp": { "type": "integer" },
+        "magnetized": { "type": "integer" },
+        "golden_played": { "type": "integer" },
+        "lobster_bonus": { "type": "integer" },
+        "deathrattles_triggered": { "type": "integer" },
+        "cards_discarded": { "type": "integer" },
+        "volumizer_atk": { "type": "integer" },
+        "volumizer_hp": { "type": "integer" },
+        "damage_taken_total": { "type": "integer" },
+        "growing_ooze_bonus": { "type": "integer" }
       }
     }
   }

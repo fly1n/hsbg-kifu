@@ -7,5 +7,6 @@ Local changes:
 - `PlayerCounters` / `CounterStatsTracker` capture during-game counters (for example `automaton_count`) from player enchantments and expose them in `events.jsonl`, the schema, and turn records.
 - Buff-stat tracking updates in `PlayerBuffs`, `GameRecorder`, `GameLog`, `TurnRecord`, and the tests.
 - Schema and `docs/log-schema.md` updates for the new fields (schema 1.12.0 line).
+- Hidden combat-start state (`turns[].hidden`, schema 1.14.0): `Capture/HiddenState.cs`, `Capture/HiddenCombatPatcher.cs`, `Capture/HiddenTracker.cs`, `Model/HiddenRecord.cs`, `Cards/HiddenCardData.cs`, plus `CardDb`, `PowerLogParser`, `PowerGameListener`, `TagNames`, `GameRecorder`, schema, docs, and tests. Mirrors the reference Python reconstruction (`LocalBattleground/server/target/recon_state.py` / `recon_patch.py`).
 
 Used by `HsbgReplay/Produce-Replays.ps1` (pinned source checkout) to export Battlegrounds replays.
