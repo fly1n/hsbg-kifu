@@ -64,6 +64,9 @@ namespace HsbgKifu.Model
         public string Id { get; set; } = "";
         public int Attack { get; set; }
         public int Health { get; set; }
+        /// <summary>エンチャントが参照するミニオン（BG37_Giant_825e / BG37_Giant_825_Ge が映すミニオン、BG37_321e の参照先）。無ければキーを省略</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public HiddenMinion? Reflected { get; set; }
     }
 
     /// <summary>合体（modular）の元のミニオン。</summary>

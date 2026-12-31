@@ -10,7 +10,7 @@ namespace HsbgKifu.Model
 
     public sealed class GameLog
     {
-        public const string CurrentSchemaVersion = "1.14.0";
+        public const string CurrentSchemaVersion = "1.15.0";
 
         public string SchemaVersion { get; set; } = CurrentSchemaVersion;
         /// <summary>"complete" | "incomplete" | "not_battlegrounds"</summary>
