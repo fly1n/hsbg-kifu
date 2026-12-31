@@ -267,6 +267,104 @@ public class HiddenStateTests
         Assert.Equal("BG21_000", cards.CanonicalCardId("TEST_GOLD"));
     }
 
+    [Fact]
+    public void SnapshotBuilder_CapturesReflectedMinionForReferencingEnchantments()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = new HiddenState();
+        g.Reset();
+        g.Ensure(1);
+        g.GameEid = 1;
+        g.SetTag(1, HiddenTags.Turn, 1);
+        g.Ensure(2);
+        g.SetTag(2, HiddenTags.PlayerId, 2);
+        g.Ensure(3);
+        g.SetTag(3, HiddenTags.PlayerId, 10);
+        g.LocalId = 2;
+        g.OppId = 10;
+
+        HiddenEntity Make(int id, string? cardId, int type, int controller, int zone, int zonePos = 0)
+        {
+            var e = g.Ensure(id);
+            e.CardId = cardId;
+            g.SetTag(id, HiddenTags.CardType, type);
+            g.SetTag(id, HiddenTags.Controller, controller);
+            g.SetTag(id, HiddenTags.Zone, zone);
+            if (zonePos != 0) g.SetTag(id, HiddenTags.ZonePosition, zonePos);
+            return e;
+        }
+
+        // 盤面のミニオン 3 体。それぞれ 825e（Script1）、825_Ge（ScriptEntity1）、321e（Script2 の dbf）が付く
+        Make(50, "BG21_000", 4, 2, 1, 1);
+        Make(51, "BG21_000", 4, 2, 1, 2);
+        Make(52, "BG21_000", 4, 2, 1, 3);
+        var e60 = Make(60, "BG37_Giant_825e", 6, 2, 1);
+        g.SetTag(60, HiddenTags.Attached, 50);
+        g.SetTag(60, HiddenTags.Script1, 70);
+        var e61 = Make(61, "BG37_Giant_825_Ge", 6, 2, 1);
+        g.SetTag(61, HiddenTags.Attached, 51);
+        g.SetTag(61, HiddenTags.ScriptEntity1, 71);
+        var e62 = Make(62, "BG37_Giant_825e", 6, 2, 1);
+        g.SetTag(62, HiddenTags.Attached, 51);
+        g.SetTag(62, HiddenTags.Script1, 72);
+        var e63 = Make(63, "BG37_321e", 6, 2, 1);
+        g.SetTag(63, HiddenTags.Attached, 52);
+        g.SetTag(63, HiddenTags.Script2, 1001);
+
+        // 参照先のミニオン（盤面には出さない墓地の Entity）。70 は金色でバフ付き
+        Make(70, "BG21_000", 4, 2, 4);
+        g.SetTag(70, HiddenTags.Atk, 9);
+        g.SetTag(70, HiddenTags.Health, 8);
+        g.SetTag(70, HiddenTags.Damage, 2);
+        g.SetTag(70, HiddenTags.Premium, 1);
+        g.SetTag(70, HiddenTags.Taunt, 1);
+        var b70 = Make(73, "BG30_MagicItem_962e", 6, 2, 1);
+        g.SetTag(73, HiddenTags.Attached, 70);
+        Make(71, "BG21_000", 4, 2, 4);
+        g.SetTag(71, HiddenTags.Atk, 4);
+        g.SetTag(71, HiddenTags.Health, 4);
+        Make(72, "BG21_000", 4, 2, 4);
+        g.SetTag(72, HiddenTags.Atk, 6);
+        g.SetTag(72, HiddenTags.Health, 6);
+
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        Assert.Equal(3, snap.Human.Board.Count);
+
+        var reflection = snap.Human.Board[0].Buffs!.Single(b => b.Id == "BG37_Giant_825e");
+        Assert.NotNull(reflection.Reflected);
+        Assert.Equal("BG21_000", reflection.Reflected!.Id);
+        Assert.Equal(9, reflection.Reflected.Attack);
+        Assert.Equal(6, reflection.Reflected.Health);
+        Assert.True(reflection.Reflected.Golden);
+        Assert.Equal(new[] { "taunt" }, reflection.Reflected.Keywords);
+        Assert.Equal("BG30_MagicItem_962e", reflection.Reflected.Buffs!.Single().Id);
+
+        var goldenReflection = snap.Human.Board[1].Buffs!.Single(b => b.Id == "BG37_Giant_825_Ge");
+        Assert.NotNull(goldenReflection.Reflected);
+        Assert.Equal(4, goldenReflection.Reflected!.Attack);
+        Assert.Equal(4, goldenReflection.Reflected.Health);
+        Assert.False(goldenReflection.Reflected.Golden);
+
+        var scriptReflection = snap.Human.Board[1].Buffs!.Single(b => b.Id == "BG37_Giant_825e");
+        Assert.Equal(6, scriptReflection.Reflected!.Attack);
+        Assert.Equal(6, scriptReflection.Reflected.Health);
+
+        var cunning = snap.Human.Board[2].Buffs!.Single(b => b.Id == "BG37_321e");
+        Assert.Equal("BG21_000", cunning.Reflected!.Id);
+        Assert.Equal(0, cunning.Reflected.Attack);
+        Assert.Equal(0, cunning.Reflected.Health);
+
+        var json = JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(snap.Human.Board[0], JsonSettings.Create()));
+        var reflectedJson = Assert.IsType<JObject>(json["buffs"]!.Children().Single(b => (string?)b["id"] == "BG37_Giant_825e")!["reflected"]);
+        Assert.Equal("BG21_000", (string?)reflectedJson["id"]);
+        Assert.Equal(9, (int)reflectedJson["attack"]!);
+        Assert.Equal(6, (int)reflectedJson["health"]!);
+        Assert.True((bool)reflectedJson["golden"]!);
+        Assert.NotNull(reflectedJson["buffs"]);
+        Assert.DoesNotContain(reflectedJson.Descendants().OfType<JValue>(), v => v.Type == JTokenType.Null);
+    }
+
     private static HiddenState BuildPatcherState(CardDb cards)
     {
         var g = new HiddenState();
@@ -416,6 +514,6 @@ public class HiddenStateTests
         Assert.DoesNotContain(hidden.Descendants().OfType<JValue>(), v => v.Type == JTokenType.Null);
         Assert.DoesNotContain(hidden.Descendants().OfType<JProperty>(), p => p.Name == "powers" || p.Name == "deity");
         Assert.Null(json["turns"]![1]!["hidden"]);
-        Assert.Equal("1.14.0", (string?)json["schema_version"]);
+        Assert.Equal("1.15.0", (string?)json["schema_version"]);
     }
 }

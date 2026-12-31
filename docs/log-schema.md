@@ -77,6 +77,8 @@
   events.jsonl の `shop_end` に undead_attack / undead_health / beast_attack / beast_health / automaton_count、`combat_end` に `*_after` と `opponent_*`
 - 2026-12-28 `1.14.0`（ローカル版 hsbg-kifu）: `turns[].hidden`（戦闘開始時の隠れた状態。両プレイヤーの手札・盤面・ヒーローパワー・クエストと報酬・秘策・永続効果・神祇・プレイヤーのカウンタ）を追加。
   任意キー（`1.13.x` 以前のログ、HDT プラグインの記録には無い。下の「隠れた状態」節）。書くのは hsbg-kifu の PowerReplay だけで、HDT プラグインは書かない
+- 2026-12-31 `1.15.0`（ローカル版 hsbg-kifu）: `hidden_minion.buffs[]` に任意の `reflected`（`hidden_minion`）を追加。
+  `BG37_Giant_825e` / `BG37_Giant_825_Ge`（フェイディング・リフレクション）が映すミニオンと `BG37_321e`（カンニング）が参照するミニオンを持つ。取れなければキーを省略する
 
 ## 設計方針
 - 1 ゲーム = 1 JSON。人間が読めて、AI にそのまま渡せる粒度
@@ -479,7 +481,7 @@
 
 - `hidden_minion`: `id`（正規化した card_id。ティア 0 やカード DB に無いものは `BG_` を付け、金色は基本カードに戻す）、`attack`、`health`（DAMAGE を引いた値）、
   `golden`、`keywords`（`taunt` / `divine_shield` / `cleave` / `poisonous` / `venomous` / `windfury` / `mega_windfury` / `stealth` / `reborn` / `resilient` をこの順で）は常にある。
-  任意で `buffs`（`{ "id", "attack", "health" }` の配列）、`script`（`TAG_SCRIPT_DATA_NUM_1..4` と 0, 0 の 6 個）、`modular`（`{ "id" }`）、`deathrattles`（card_id の配列。トークンを解決できたものだけ）を持つ
+  任意で `buffs`（`{ "id", "attack", "health" }` の配列。`BG37_Giant_825e` / `BG37_Giant_825_Ge` / `BG37_321e` の行は参照先のミニオンを `reflected`（`hidden_minion`）に持ち、取れなければキーを省略する）、`script`（`TAG_SCRIPT_DATA_NUM_1..4` と 0, 0 の 6 個）、`modular`（`{ "id" }`）、`deathrattles`（card_id の配列。トークンを解決できたものだけ）を持つ
 - `hidden_power`: `card`、`uses_turn`（0/1。EXHAUSTED または BACON_HERO_POWER_ACTIVATED）、`data`（`TAG_SCRIPT_DATA_NUM_1`）。
   `BG25_HERO_103p` が `uses_turn=1` で `data` が 0 でないときは `target`（`board` の添字、0 始まり。対象のミニオン）を付ける
 - `hidden_stats`: `battlecries_triggered`, `elementals_played`, `elem_give_atk`, `elem_give_hp`, `eternal_knight_deaths`, `knight_bonus`, `undead_atk`, `undead_hp`,

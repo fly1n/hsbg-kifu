@@ -424,7 +424,8 @@
       "properties": {
         "id": { "type": "string" },
         "attack": { "type": "integer" },
-        "health": { "type": "integer" }
+        "health": { "type": "integer" },
+        "reflected": { "$ref": "#/definitions/hidden_minion" }
       }
     },
     "hidden_modular": {

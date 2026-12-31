@@ -412,8 +412,9 @@ internal sealed class HiddenSnapshotBuilder
             {
                 if (cid != null && EnchantmentIds.Contains(cid))
                 {
-                    GetMinionReferencedByEnchantment(a, player, allEntities);
-                    buffs.Add(MakeEnchantment(cid, 0, 0));
+                    var buff = MakeEnchantment(cid, 0, 0);
+                    buff.Reflected = GetMinionReferencedByEnchantment(a, player, allEntities);
+                    buffs.Add(buff);
                 }
             }
             else if (cid == "BG26_055e")
