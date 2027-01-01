@@ -13,6 +13,8 @@ internal sealed class HiddenBlock
     public int Source { get; init; }
     public string CardId { get; init; } = "";
     public string? TriggerKeyword { get; init; }
+    /// <summary>ソウル・ファーメンターのブロックで SHOW_ENTITY により見えた合成 Entity。</summary>
+    public List<HiddenEntity> SoulFermenterRevealed { get; } = new();
 }
 
 /// <summary>
@@ -41,6 +43,9 @@ internal sealed class HiddenCombatPatcher
 
     private const string Kangors = "BGS_012";
     private const string NelliesEnchantment = "BACON_FAKE_NelliesShip_Enchantment";
+    private const string MagnanimooseEnchantment = "BACON_FAKE_Magnanimoose_Enchantment";
+    private const string SoulFermenter = "BG35_MagicItem_732";
+    private const string MalorneBuddye = "BG32_HERO_001_Buddye";
 
     private sealed class AutoEntry
     {
@@ -68,14 +73,16 @@ internal sealed class HiddenCombatPatcher
     private bool _autoFlag;
     private readonly List<CrabEntry> _pendingCrab = new();
     private bool _crabFlag;
+    private readonly bool _mayHaveOpponentMalorne;
 
-    public HiddenCombatPatcher(HiddenState state, HiddenTurn snapshot, List<HiddenBlock> blockStack, CardDb cards)
+    public HiddenCombatPatcher(HiddenState state, HiddenTurn snapshot, List<HiddenBlock> blockStack, CardDb cards, bool mayHaveOpponentMalorne = false)
     {
         _g = state;
         _snap = snapshot;
         _blockStack = blockStack;
         _cards = cards;
         _builder = new HiddenSnapshotBuilder(state, cards);
+        _mayHaveOpponentMalorne = mayHaveOpponentMalorne;
     }
 
     // ---------------------------------------------------------------- helpers
@@ -91,6 +98,21 @@ internal sealed class HiddenCombatPatcher
 
     private HiddenMinion? FindAnyBoard(int eid) => FindBoard(_snap.Human, eid) ?? FindBoard(_snap.Opponent, eid);
 
+    private HiddenMinion? FindAnyBoard(int eid, out bool human)
+    {
+        var minion = FindBoard(_snap.Human, eid);
+        if (minion != null)
+        {
+            human = true;
+            return minion;
+        }
+        human = false;
+        return FindBoard(_snap.Opponent, eid);
+    }
+
+    private static bool IsSoulFermenter(string? id) =>
+        id is SoulFermenter or (SoulFermenter + "_G");
+
     private HiddenMinion? FindHand(int eid)
     {
         foreach (var side in new[] { _snap.Human, _snap.Opponent })
@@ -99,10 +121,12 @@ internal sealed class HiddenCombatPatcher
         return null;
     }
 
-    private static void AttachBuff(HiddenMinion minion, string cardId, int s1, int s2)
+    private static void AttachBuff(HiddenMinion minion, string cardId, int s1, int s2, bool updated = false)
     {
         minion.Buffs ??= new List<HiddenBuff>();
-        minion.Buffs.Add(new HiddenBuff { Id = cardId, Attack = s1, Health = s2 });
+        var buff = new HiddenBuff { Id = cardId, Attack = s1, Health = s2 };
+        if (updated) buff.Updated = true;
+        minion.Buffs.Add(buff);
     }
 
     private bool IsMechCard(string? cid) => _cards.IsMechanicalOrAll(cid);
@@ -114,6 +138,14 @@ internal sealed class HiddenCombatPatcher
         if (block == null) return;
         if (block.Type == "TRIGGER")
         {
+            // ソウル・ファーメンター: SHOW_ENTITY で見えた 4 体以上から追加で救済するミニオンを取り込む
+            if (block.CardId == SoulFermenter)
+            {
+                var revealed = block.SoulFermenterRevealed
+                    .Where(e => e.GetTag(HiddenTags.CardType) == 4).ToList();
+                if (revealed.Count > 3)
+                    UpdateSoulFermenterSavedMinions(block.Source, revealed);
+            }
             // バトルクライ / デスラトル元のエンチャントが明らかになる（相手の盤面だけ）
             if (SpecialEnchants.TryGetValue(block.CardId, out var enchId))
             {
@@ -127,7 +159,54 @@ internal sealed class HiddenCombatPatcher
                             found = e;
                             break;
                         }
-                    if (found != null) UpdateMinionEnchantment(found, src.Id, false);
+                    if (found != null)
+                    {
+                        UpdateMinionEnchantment(found, src.Id, false);
+                    }
+                    else
+                    {
+                        HiddenEntity? trinketEnch = null;
+                        foreach (var e in _g.Values)
+                            if (e.CardId == enchId && e.GetTag(HiddenTags.Creator) == src.Id)
+                            {
+                                trinketEnch = e;
+                                break;
+                            }
+                        if (trinketEnch != null) UpdateTrinketEnchantment(trinketEnch, src.Id, false);
+                    }
+                }
+            }
+            // タイムワープしたヘラジカ
+            if ((block.CardId is "BG34_Giant_619" or "BG34_Giant_619_G") && block.TriggerKeyword == "DEATHRATTLE")
+            {
+                var src = _g.Get(block.Source);
+                if (src != null)
+                {
+                    var summoned = new List<HiddenEntity>();
+                    foreach (var x in _g.Values)
+                        if (x.GetTag(HiddenTags.CardType) == 4 && x.GetTag(HiddenTags.Creator) == src.Id
+                            && (x.GetTag(HiddenTags.Zone) is 1 or 6))
+                            summoned.Add(x);
+                    if (summoned.Count > 0)
+                        UpdateTimewarpedMagnanimoose(summoned, src.Id, _g.IsControlledBy(src, _g.LocalId));
+                }
+            }
+            // フェイディング・リフレクション
+            if ((block.CardId is "BG37_Giant_825" or "BG37_Giant_825_G") && block.TriggerKeyword == "DEATHRATTLE")
+            {
+                var src = _g.Get(block.Source);
+                if (src != null)
+                {
+                    HiddenEntity? summoned = null;
+                    foreach (var x in _g.Values)
+                        if (x.GetTag(HiddenTags.CardType) == 4 && x.GetTag(HiddenTags.Creator) == src.Id
+                            && x.GetTag(HiddenTags.CopiedFromEntityId) > 0
+                            && (x.GetTag(HiddenTags.Zone) is 1 or 6))
+                        {
+                            summoned = x;
+                            break;
+                        }
+                    if (summoned != null) UpdateFadingReflection(summoned, src.Id);
                 }
             }
             // ロック・アンド・ロード（タヴィッシュの代替ヒーローパワー）
@@ -162,6 +241,184 @@ internal sealed class HiddenCombatPatcher
                 }
             }
         }
+        // Back to Back: 呪文の使用で明らかになる累積ボーナス
+        if (block.Type == "POWER" && block.CardId == "BG35_952")
+        {
+            var src = _g.Get(block.Source);
+            if (src != null)
+            {
+                HiddenEntity? ench = null;
+                foreach (var e in _g.Values)
+                    if (e.CardId == "BG35_952e" && e.GetTag(HiddenTags.Creator) == src.Id)
+                    {
+                        ench = e;
+                        break;
+                    }
+                if (ench != null)
+                    UpdateBackToBackSpellBonus(ench, _g.IsControlledBy(src, _g.OppId));
+            }
+        }
+    }
+
+
+    public void OnShowEntity(int eid, string cardId)
+    {
+        var block = CurrentBlock;
+        if (block == null || block.Type != "TRIGGER" || block.CardId != SoulFermenter) return;
+        block.SoulFermenterRevealed.Add(new HiddenEntity(eid) { CardId = cardId, LatestCardId = cardId });
+    }
+
+    public void OnCreationTag(int eid, string cardId, int tag, int value)
+    {
+        var block = CurrentBlock;
+        if (block != null && block.Type == "TRIGGER" && block.CardId == SoulFermenter)
+        {
+            var last = block.SoulFermenterRevealed.Count > 0 ? block.SoulFermenterRevealed[^1] : null;
+            if (last != null && last.Id == eid) last.Tags[tag] = value;
+        }
+        if (tag == HiddenTags.Creator
+            && block != null && block.Type == "TRIGGER" && block.TriggerKeyword == "DEATHRATTLE")
+        {
+            if (cardId == "BG36_MidGameEffect_000t61e2") UpdateGolemancyEnchantment(value);
+            else if (cardId == "BG36_MidGameEffect_000te3") UpdateOffensiveSacrificeEnchantment(value);
+            else if (cardId == "BG36_MidGameEffect_000t2e3") UpdateDefensiveSacrificeEnchantment(value);
+        }
+    }
+
+    private void UpdateTrinketEnchantment(HiddenEntity ench, int trinketEntityId, bool isPlayerTrinket)
+    {
+        var side = Side(isPlayerTrinket);
+        var trinket = side.Trinkets?.FirstOrDefault(t => t.EntityId == trinketEntityId);
+        if (trinket == null || trinket.Updated) return;
+        var lid = ench.LatestId();
+        if (lid == null) return;
+        var c = _cards.ByCardId(lid);
+        if (c == null || c.Type != HearthDb.Enums.CardType.ENCHANTMENT || !HiddenCardData.EnchantmentIds.Contains(lid)) return;
+        trinket.Buffs ??= new List<HiddenBuff>();
+        trinket.Buffs.Add(new HiddenBuff
+        {
+            Id = lid,
+            Attack = ench.GetTag(HiddenTags.Script1),
+            Health = ench.GetTag(HiddenTags.Script2),
+        });
+        trinket.Updated = true;
+    }
+
+    private void UpdateGolemancyEnchantment(int sourceEntityId)
+    {
+        var minion = FindAnyBoard(sourceEntityId);
+        if (minion == null) return;
+        if (minion.Id == "BG36_360t9" || CopiesDeathrattles.Contains(minion.Id)) return;
+        if (minion.Buffs != null && minion.Buffs.Any(b => b.Id == "BG36_MidGameEffect_000t61e")) return;
+        if (HiddenCardData.EnchantmentIds.Contains("BG36_MidGameEffect_000t61e"))
+            AttachBuff(minion, "BG36_MidGameEffect_000t61e", 0, 0, true);
+    }
+
+    private void UpdateOffensiveSacrificeEnchantment(int sourceEntityId)
+    {
+        var minion = FindAnyBoard(sourceEntityId);
+        if (minion == null) return;
+        if (CopiesDeathrattles.Contains(minion.Id)) return;
+        if (minion.Buffs != null && minion.Buffs.Any(b => b.Id == "BG36_MidGameEffect_000te2")) return;
+        if (HiddenCardData.EnchantmentIds.Contains("BG36_MidGameEffect_000te2"))
+            AttachBuff(minion, "BG36_MidGameEffect_000te2", 0, 0, true);
+    }
+
+    private void UpdateDefensiveSacrificeEnchantment(int sourceEntityId)
+    {
+        var minion = FindAnyBoard(sourceEntityId);
+        if (minion == null) return;
+        if (CopiesDeathrattles.Contains(minion.Id)) return;
+        if (minion.Buffs != null && minion.Buffs.Any(b => b.Id == "BG36_MidGameEffect_000t2e2")) return;
+        if (HiddenCardData.EnchantmentIds.Contains("BG36_MidGameEffect_000t2e2"))
+            AttachBuff(minion, "BG36_MidGameEffect_000t2e2", 0, 0, true);
+    }
+
+    private void UpdateSoulFermenterSavedMinions(int trinketEntityId, List<HiddenEntity> resummonedEntities)
+    {
+        HiddenSide? side = null;
+        HiddenTrinket? trinket = null;
+        foreach (var candidate in new[] { _snap.Human, _snap.Opponent })
+        {
+            var found = candidate.Trinkets?.FirstOrDefault(t => t.EntityId == trinketEntityId && IsSoulFermenter(t.Id));
+            if (found != null)
+            {
+                side = candidate;
+                trinket = found;
+                break;
+            }
+        }
+        if (side == null || trinket == null || trinket.Updated) return;
+        var count = side.Trinkets!.Count(t => IsSoulFermenter(t.Id));
+        var num = resummonedEntities.Count - 3 * count;
+        if (num <= 0) return;
+        var human = ReferenceEquals(side, _snap.Human);
+        var builder = new HiddenSnapshotBuilder(_g, _cards);
+        trinket.Saved ??= new List<HiddenMinion>();
+        foreach (var item in resummonedEntities.Take(num))
+            trinket.Saved.Add(builder.GetMinion(item, _g.GetAttached(item.Id), false, human));
+        trinket.Updated = true;
+    }
+
+    private void UpdateTimewarpedMagnanimoose(List<HiddenEntity> summonedEntities, int magnanimooseEntityId, bool isPlayerMinion)
+    {
+        var minion = FindBoard(Side(isPlayerMinion), magnanimooseEntityId);
+        if (minion == null) return;
+        if (minion.Buffs != null && minion.Buffs.Any(b => b.Id == MagnanimooseEnchantment)) return;
+        var builder = new HiddenSnapshotBuilder(_g, _cards);
+        var summoned = new List<HiddenMinion>();
+        foreach (var e in summonedEntities)
+            summoned.Add(builder.GetMinion(e, _g.GetAttached(e.Id), false, isPlayerMinion));
+        if (HiddenCardData.EnchantmentIds.Contains(MagnanimooseEnchantment))
+        {
+            minion.Buffs ??= new List<HiddenBuff>();
+            minion.Buffs.Add(new HiddenBuff
+            {
+                Id = MagnanimooseEnchantment,
+                Attack = 0,
+                Health = 0,
+                Summoned = summoned,
+            });
+            minion.Updated = true;
+        }
+    }
+
+    private void UpdateFadingReflection(HiddenEntity summonedEntity, int graverobberEntityId)
+    {
+        bool human;
+        var minion = FindAnyBoard(graverobberEntityId, out human);
+        if (minion == null || minion.Buffs == null) return;
+        var buff = minion.Buffs.FirstOrDefault(b => b.Id is "BG37_Giant_825e" or "BG37_Giant_825_Ge");
+        if (buff == null || buff.Reflected != null) return;
+        var builder = new HiddenSnapshotBuilder(_g, _cards);
+        buff.Reflected = builder.GetMinion(summonedEntity, _g.GetAttached(summonedEntity.Id), false, human);
+        buff.Updated = true;
+    }
+
+    private void UpdateBackToBackSpellBonus(HiddenEntity ench, bool isOpponent)
+    {
+        var side = Side(!isOpponent);
+        side.Stats ??= new HiddenStats();
+        if ((side.Stats.BackToBackAtk ?? 0) != 0 || (side.Stats.BackToBackHp ?? 0) != 0) return;
+        side.Stats.BackToBackAtk = ench.GetTag(HiddenTags.Script1);
+        side.Stats.BackToBackHp = ench.GetTag(HiddenTags.Script2);
+    }
+
+    private void UpdateOpponentResourcesSpentThisGame(int malorneEntityId, int prevAtk, int atk)
+    {
+        if (!_mayHaveOpponentMalorne) return;
+        var e = _g.Get(malorneEntityId);
+        if (e == null) return;
+        if (e.CardId is not ("BG32_HERO_001_Buddy" or "BG32_HERO_001_Buddy_G")) return;
+        if (_g.IsControlledBy(e, _g.LocalId)) return;
+        if (_snap.Opponent.Stats != null && (_snap.Opponent.Stats.GoldSpentTotal ?? 0) > 0) return;
+        if (prevAtk <= 0) return;
+        if (!_g.GetAttached(malorneEntityId).Any(x => x.CardId == MalorneBuddye)) return;
+        var num = atk - prevAtk;
+        if (e.CardId == "BG32_HERO_001_Buddy_G") num /= 2;
+        if (num <= 0) return;
+        _snap.Opponent.Stats ??= new HiddenStats();
+        _snap.Opponent.Stats.GoldSpentTotal = num * 3;
     }
 
     private void UpdateMinionEnchantment(HiddenEntity ench, int attachedTo, bool isPlayerMinion)
@@ -291,6 +548,7 @@ internal sealed class HiddenCombatPatcher
 
     public void OnTagChange(int eid, int tag, int prev, int val, bool changed)
     {
+        if (tag == HiddenTags.Atk) UpdateOpponentResourcesSpentThisGame(eid, prev, val);
         if (!changed) return;
         if (tag == 39)
         {

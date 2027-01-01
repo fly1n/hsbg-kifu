@@ -159,6 +159,7 @@ public sealed class PowerLogParser
             var e = Resolve(Between(t, "Updating Entity=", " CardID="));
             if (e == null) return;
             SetCardId(e, After(t, " CardID="), update: true);
+            if (kind == TagChangeKind.Show) Raise(l => l.OnShowEntity(Game, e));
             Begin(e, kind);
             return;
         }

@@ -398,7 +398,16 @@
         "secrets": { "type": "array", "items": { "type": "string" } },
         "effects": { "type": "array", "items": { "$ref": "#/definitions/hidden_effect" } },
         "deity": { "$ref": "#/definitions/hidden_deity" },
-        "stats": { "$ref": "#/definitions/hidden_stats" }
+        "stats": { "$ref": "#/definitions/hidden_stats" },
+        "trinkets": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              { "$ref": "#/definitions/hidden_trinket" }
+            ]
+          }
+        }
       }
     },
     "hidden_minion": {
@@ -425,7 +434,19 @@
         "id": { "type": "string" },
         "attack": { "type": "integer" },
         "health": { "type": "integer" },
-        "reflected": { "$ref": "#/definitions/hidden_minion" }
+        "reflected": { "$ref": "#/definitions/hidden_minion" },
+        "updated": { "type": "boolean" },
+        "summoned": { "type": "array", "items": { "$ref": "#/definitions/hidden_minion" } }
+      }
+    },
+    "hidden_trinket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string" },
+        "buffs": { "type": "array", "items": { "$ref": "#/definitions/hidden_buff" } },
+        "saved": { "type": "array", "items": { "$ref": "#/definitions/hidden_minion" } }
       }
     },
     "hidden_modular": {
@@ -518,7 +539,9 @@
         "damage_taken_total": { "type": "integer" },
         "growing_ooze_bonus": { "type": "integer" },
         "spells_cast": { "type": "integer" },
-        "gold_spent_total": { "type": "integer" }
+        "gold_spent_total": { "type": "integer" },
+        "back_to_back_atk": { "type": "integer" },
+        "back_to_back_hp": { "type": "integer" }
       }
     }
   }
