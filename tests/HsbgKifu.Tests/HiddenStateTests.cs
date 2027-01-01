@@ -106,9 +106,27 @@ public class HiddenStateTests
         Assert.Equal("BG32_172", HiddenState.ResolveDeathrattleToken("AutoAssembler.Deathrattle"));
         Assert.Equal("BG32_172_G", HiddenState.ResolveDeathrattleToken("AutoAssembler.GoldenDeathrattle"));
         Assert.Equal("BG_BOT_312", HiddenState.ResolveDeathrattleToken("ReplicatingMenace.Anything"));
-        Assert.Equal("BG27_004t2", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.Crab"));
-        Assert.Equal("BG27_004_Gt2", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.CrabGolden"));
-        Assert.Null(HiddenState.ResolveDeathrattleToken("GenericDeathrattles.Plants"));
+        Assert.Equal("TB_BaconUps_032", HiddenState.ResolveDeathrattleToken("ReplicatingMenace.GoldenDeathrattle"));
+        Assert.Equal("BG27_004t", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.Crab"));
+        Assert.Equal("BG27_004t", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.Deathrattle"));
+        Assert.Equal("BG27_004_Gt", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.CrabGolden"));
+        Assert.Equal("BG27_004_Gt", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.GoldenDeathrattle"));
+        Assert.Equal("BG37_Giant_900", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.Plants"));
+        Assert.Equal("BG21_HERO_030p", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.SneedHeroPower"));
+        Assert.Equal("BG22_HERO_001p_t1_s", HiddenState.ResolveDeathrattleToken("GenericDeathrattles.EarthInvocationDeathrattle"));
+        Assert.Equal("BG22_HERO_001p_t1", HiddenState.ResolveDeathrattleToken("BrukanInvocationDeathrattles.1"));
+        Assert.Equal("BG22_HERO_001p_t2", HiddenState.ResolveDeathrattleToken("BrukanInvocationDeathrattles.2"));
+        Assert.Equal("BG22_HERO_001p_t3", HiddenState.ResolveDeathrattleToken("BrukanInvocationDeathrattles.3"));
+        Assert.Equal("BG22_HERO_001p_t4", HiddenState.ResolveDeathrattleToken("BrukanInvocationDeathrattles.4"));
+        Assert.Equal("BG30_119", HiddenState.ResolveDeathrattleToken("Scallywag.Deathrattle"));
+        Assert.Equal("BG30_119_G", HiddenState.ResolveDeathrattleToken("Scallywag.GoldenDeathrattle"));
+        Assert.Equal("BG21_000", HiddenState.ResolveDeathrattleToken("Leapfrogger.Deathrattle"));
+        Assert.Equal("BG21_000_G", HiddenState.ResolveDeathrattleToken("Leapfrogger.GoldenDeathrattle"));
+        Assert.Equal("BG30_MagicItem_917", HiddenState.ResolveDeathrattleToken("RustyTrident.Deathrattle"));
+        Assert.Equal("BG30_MagicItem_411", HiddenState.ResolveDeathrattleToken("HoggyBank.Deathrattle"));
+        Assert.Equal("BG30_MagicItem_952", HiddenState.ResolveDeathrattleToken("JarredFrostling.Deathrattle"));
+        Assert.Null(HiddenState.ResolveDeathrattleToken("NoDot"));
+        Assert.Null(HiddenState.ResolveDeathrattleToken("Unknown.Deathrattle"));
     }
 
     private static HiddenState BuildSnapshotState(CardDb cards)
@@ -217,7 +235,7 @@ public class HiddenStateTests
         Assert.True(minion.Golden);
         Assert.Equal(new[] { "taunt", "divine_shield", "reborn", "resilient" }, minion.Keywords);
         Assert.Equal(new[] { 3, 0, 0, 0, 0, 0 }, minion.Script);
-        Assert.Equal(new[] { "BG27_004t2" }, minion.Deathrattles);
+        Assert.Equal(new[] { "BG27_004t" }, minion.Deathrattles);
         Assert.Equal(2, minion.Buffs!.Count);
         Assert.Equal("BG30_MagicItem_962e", minion.Buffs[0].Id);
         Assert.Equal(("BG28_825e", 2, 4), (minion.Buffs[1].Id, minion.Buffs[1].Attack, minion.Buffs[1].Health));
@@ -363,6 +381,60 @@ public class HiddenStateTests
         Assert.True((bool)reflectedJson["golden"]!);
         Assert.NotNull(reflectedJson["buffs"]);
         Assert.DoesNotContain(reflectedJson.Descendants().OfType<JValue>(), v => v.Type == JTokenType.Null);
+    }
+
+    [Fact]
+    public void SnapshotBuilder_ResolvesHiddenDeathrattleTokens()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = new HiddenState();
+        g.Reset();
+        g.Ensure(1);
+        g.GameEid = 1;
+        g.SetTag(1, HiddenTags.Turn, 1);
+        g.Ensure(2);
+        g.SetTag(2, HiddenTags.PlayerId, 2);
+        g.LocalId = 2;
+        g.OppId = 10;
+
+        HiddenEntity Make(int id, string? cardId, int type, int controller, int zone, int zonePos = 0)
+        {
+            var e = g.Ensure(id);
+            e.CardId = cardId;
+            g.SetTag(id, HiddenTags.CardType, type);
+            g.SetTag(id, HiddenTags.Controller, controller);
+            g.SetTag(id, HiddenTags.Zone, zone);
+            if (zonePos != 0) g.SetTag(id, HiddenTags.ZonePosition, zonePos);
+            return e;
+        }
+
+        Make(50, "BG21_000", 4, 2, 1, 1);
+        var enchantments = new[]
+        {
+            "BG_BOT_312e", "TB_BaconUps_032e", "UNG_999t2e", "BG21_HERO_030pe",
+            "BG22_HERO_001p_t1e", "BG22_HERO_001_Buddy_e1", "BG22_HERO_001_Buddy_e2",
+            "BG22_HERO_001_Buddy_e3", "BG22_HERO_001_Buddy_e4",
+            "BG27_004e", "BG27_004_Ge",
+            "BG30_119e", "BG30_119_Ge", "BG21_000e", "BG21_000_Ge",
+            "BG30_MagicItem_917e", "BG30_MagicItem_411e", "BG30_MagicItem_952e",
+        };
+        for (var i = 0; i < enchantments.Length; i++)
+        {
+            var ench = Make(100 + i, enchantments[i], 6, 2, 1);
+            g.SetTag(ench.Id, HiddenTags.Attached, 50);
+        }
+
+        var minion = Assert.Single(new HiddenSnapshotBuilder(g, cards).Snapshot().Human.Board);
+        Assert.Equal(new[]
+        {
+            "BG_BOT_312", "TB_BaconUps_032", "BG37_Giant_900", "BG21_HERO_030p",
+            "BG22_HERO_001p_t1_s", "BG22_HERO_001p_t1", "BG22_HERO_001p_t2",
+            "BG22_HERO_001p_t3", "BG22_HERO_001p_t4",
+            "BG27_004t", "BG27_004_Gt",
+            "BG30_119", "BG30_119_G", "BG21_000", "BG21_000_G",
+            "BG30_MagicItem_917", "BG30_MagicItem_411", "BG30_MagicItem_952",
+        }, minion.Deathrattles);
     }
 
     private static HiddenState BuildPatcherState(CardDb cards)
@@ -514,6 +586,6 @@ public class HiddenStateTests
         Assert.DoesNotContain(hidden.Descendants().OfType<JValue>(), v => v.Type == JTokenType.Null);
         Assert.DoesNotContain(hidden.Descendants().OfType<JProperty>(), p => p.Name == "powers" || p.Name == "deity");
         Assert.Null(json["turns"]![1]!["hidden"]);
-        Assert.Equal("1.15.0", (string?)json["schema_version"]);
+        Assert.Equal("1.15.1", (string?)json["schema_version"]);
     }
 }
