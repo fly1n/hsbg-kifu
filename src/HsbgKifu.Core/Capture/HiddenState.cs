@@ -85,6 +85,8 @@ internal static class HiddenTags
     public const int Discard = 4768;
     public const int VolumizerAtk = 4468;
     public const int VolumizerHp = 4469;
+    public const int SpellsPlayed = 1780;
+    public const int ResourcesSpent = 418;
 }
 
 /// <summary>
@@ -945,6 +947,16 @@ internal sealed class HiddenSnapshotBuilder
         if (dmg > 0) stats.DamageTakenTotal = dmg;
         e = FirstCard("BG36_305pe");
         stats.GrowingOozeBonus = e?.GetTag(HiddenTags.Script1) ?? 0;
+        // Spells cast / Gold spent (1780 / 418). Hearthstone logs the local player's
+        // counters on their player entity, while the opponent's combat copy
+        // (Bacon_TagTransferPlayerE) currently does not carry these two tags. Emit them
+        // only when the side exposes the counter, so an unavailable opponent value is
+        // omitted instead of being written as a false zero.
+        var counterSource = friendly ? pEnt : (pTagTransfer ?? pEnt);
+        if (friendly || counterSource.ContainsTag(HiddenTags.SpellsPlayed))
+            stats.SpellsCast = counterSource.GetTag(HiddenTags.SpellsPlayed);
+        if (friendly || counterSource.ContainsTag(HiddenTags.ResourcesSpent))
+            stats.GoldSpentTotal = counterSource.GetTag(HiddenTags.ResourcesSpent);
         return stats;
     }
 

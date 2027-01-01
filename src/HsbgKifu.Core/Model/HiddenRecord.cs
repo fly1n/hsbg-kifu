@@ -149,5 +149,11 @@ namespace HsbgKifu.Model
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int? DamageTakenTotal { get; set; }
         public int GrowingOozeBonus { get; set; }
+        /// <summary>この対戦中に唱えた呪文の数（NUM_SPELLS_PLAYED_THIS_GAME）。タグが取れたときだけ</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? SpellsCast { get; set; }
+        /// <summary>この対戦中に払ったゴールドの累計（NUM_RESOURCES_SPENT_THIS_GAME）。タグが取れたときだけ</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? GoldSpentTotal { get; set; }
     }
 }

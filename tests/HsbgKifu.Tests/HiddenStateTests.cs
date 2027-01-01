@@ -208,6 +208,8 @@ public class HiddenStateTests
         g.SetTag(2, HiddenTags.TotalDamageTaken, 4);
         g.SetTag(2, HiddenTags.BloodGemAtk, 2);
         g.SetTag(2, HiddenTags.BloodGemHp, 1);
+        g.SetTag(2, HiddenTags.SpellsPlayed, 5);
+        g.SetTag(2, HiddenTags.ResourcesSpent, 9);
         var e90 = Make(90, "BG25_008pe", 6, 2, 1);
         g.SetTag(90, HiddenTags.Attached, 2);
         g.SetTag(90, HiddenTags.Script1, 3);
@@ -278,7 +280,11 @@ public class HiddenStateTests
         Assert.Equal(4, stats.DamageTakenTotal);
         Assert.Empty(stats.RaceBonus);
         Assert.Equal(0, stats.GrowingOozeBonus);
+        Assert.Equal(5, stats.SpellsCast);
+        Assert.Equal(9, stats.GoldSpentTotal);
         Assert.NotNull(snap.Opponent.Stats);
+        Assert.Null(snap.Opponent.Stats!.SpellsCast);
+        Assert.Null(snap.Opponent.Stats!.GoldSpentTotal);
 
         // 金色カードは基本カードに戻る
         Assert.Equal("BG21_000", cards.CanonicalCardId("TEST_GOLD"));
@@ -586,6 +592,39 @@ public class HiddenStateTests
         Assert.DoesNotContain(hidden.Descendants().OfType<JValue>(), v => v.Type == JTokenType.Null);
         Assert.DoesNotContain(hidden.Descendants().OfType<JProperty>(), p => p.Name == "powers" || p.Name == "deity");
         Assert.Null(json["turns"]![1]!["hidden"]);
-        Assert.Equal("1.15.1", (string?)json["schema_version"]);
+        Assert.Equal("1.16.0", (string?)json["schema_version"]);
+    }
+
+    [Fact]
+    public void SnapshotBuilder_CapturesOpponentCountersOnlyFromTransferEntity()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = new HiddenState();
+        g.Reset();
+        g.Ensure(1);
+        g.GameEid = 1;
+        g.SetTag(1, HiddenTags.Turn, 1);
+        g.Ensure(2);
+        g.SetTag(2, HiddenTags.PlayerId, 2);
+        g.Ensure(3);
+        g.SetTag(3, HiddenTags.PlayerId, 10);
+        g.LocalId = 2;
+        g.OppId = 10;
+
+        // Opponent's combat copy carries gold spent but not spells cast.
+        var transfer = g.Ensure(95);
+        transfer.CardId = "Bacon_TagTransferPlayerE";
+        g.SetTag(95, HiddenTags.CardType, 6);
+        g.SetTag(95, HiddenTags.Controller, 10);
+        g.SetTag(95, HiddenTags.Zone, 1);
+        g.SetTag(95, HiddenTags.Attached, 3);
+        g.SetTag(95, HiddenTags.ResourcesSpent, 11);
+
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        Assert.Equal(0, snap.Human.Stats!.SpellsCast);
+        Assert.Equal(0, snap.Human.Stats!.GoldSpentTotal);
+        Assert.Equal(11, snap.Opponent.Stats!.GoldSpentTotal);
+        Assert.Null(snap.Opponent.Stats!.SpellsCast);
     }
 }
