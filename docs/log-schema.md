@@ -85,6 +85,10 @@
 - 2026-12-31 `1.16.0`（ローカル版 hsbg-kifu）: `hidden_stats` に任意の `spells_cast`（`NUM_SPELLS_PLAYED_THIS_GAME` 1780）と
   `gold_spent_total`（`NUM_RESOURCES_SPENT_THIS_GAME` 418）を追加。自分は 0 のときも含めて常に持ち、
   相手は戦闘用のタグ転送 Entity がそのタグを持っているときだけ持つ（現状のログでは相手には付かないため省略される）
+- 2026-12-31 `1.17.0`（ローカル版 hsbg-kifu）: 戦闘中の動的な隠れた更新を追加。`hidden_side.trinkets` を追加し、各装着品を
+  `hidden_trinket`（`id`、任意の `buffs` / `saved`。旧い記録の文字列配列も許容）で表す。`hidden_buff` に任意の `updated`（戦闘中に付いた
+  エンチャント。フェイディング・リフレクションなど）と `summoned`（`BACON_FAKE_Magnanimoose_Enchantment` が召喚するミニオンの配列）を追加。
+  `hidden_stats` に任意の `back_to_back_atk` / `back_to_back_hp`（`BG35_952` の累積付与量）を追加
 
 ## 設計方針
 - 1 ゲーム = 1 JSON。人間が読めて、AI にそのまま渡せる粒度
@@ -484,10 +488,12 @@
 | `effects` | 永続効果の重なり（`{ "card", "stacks" }` の配列）。無ければキーを省略 |
 | `deity` | 神祇（`{ "card", "attack", "health", "golden" }`）。無ければキーを省略 |
 | `stats` | 「この対戦中」のプレイヤーのカウンタ（`hidden_stats`）。プレイヤーの Entity を取れなければキーを省略 |
+| `trinkets` | 装着品（`hidden_trinket` の配列。旧い記録では card_id の文字列の配列）。1 つも無ければキーを省略 |
 
 - `hidden_minion`: `id`（正規化した card_id。ティア 0 やカード DB に無いものは `BG_` を付け、金色は基本カードに戻す）、`attack`、`health`（DAMAGE を引いた値）、
   `golden`、`keywords`（`taunt` / `divine_shield` / `cleave` / `poisonous` / `venomous` / `windfury` / `mega_windfury` / `stealth` / `reborn` / `resilient` をこの順で）は常にある。
-  任意で `buffs`（`{ "id", "attack", "health" }` の配列。`BG37_Giant_825e` / `BG37_Giant_825_Ge` / `BG37_321e` の行は参照先のミニオンを `reflected`（`hidden_minion`）に持ち、取れなければキーを省略する）、`script`（`TAG_SCRIPT_DATA_NUM_1..4` と 0, 0 の 6 個）、`modular`（`{ "id" }`）、`deathrattles`（card_id の配列。トークンを解決できたものだけ。金色のトークンは金色の card_id に解決する）を持つ
+  任意で `buffs`（`{ "id", "attack", "health" }` の配列。`BG37_Giant_825e` / `BG37_Giant_825_Ge` / `BG37_321e` の行は参照先のミニオンを `reflected`（`hidden_minion`）に持ち、取れなければキーを省略する。戦闘中に付いた行は `updated: true` を持ち、`BACON_FAKE_Magnanimoose_Enchantment` は召喚するミニオンの配列を `summoned` に持つ）、`script`（`TAG_SCRIPT_DATA_NUM_1..4` と 0, 0 の 6 個）、`modular`（`{ "id" }`）、`deathrattles`（card_id の配列。トークンを解決できたものだけ。金色のトークンは金色の card_id に解決する）を持つ
+- `hidden_trinket`: `id`（card_id）を常に持ち、戦闘中に付いたエンチャントの `buffs`（`hidden_buff` の配列）と、ソウル・ファーメンターが追加で救済するミニオンの `saved`（`hidden_minion` の配列）を任意で持つ
 - `hidden_power`: `card`、`uses_turn`（0/1。EXHAUSTED または BACON_HERO_POWER_ACTIVATED）、`data`（`TAG_SCRIPT_DATA_NUM_1`）。
   `BG25_HERO_103p` が `uses_turn=1` で `data` が 0 でないときは `target`（`board` の添字、0 始まり。対象のミニオン）を付ける
 - `hidden_stats`: `battlecries_triggered`, `elementals_played`, `elem_give_atk`, `elem_give_hp`, `eternal_knight_deaths`, `knight_bonus`, `undead_atk`, `undead_hp`,
@@ -495,7 +501,9 @@
   `magnetized`, `golden_played`, `lobster_bonus`, `deathrattles_triggered`, `cards_discarded`, `volumizer_atk`, `volumizer_hp`, `growing_ooze_bonus` を常に持ち、
   `damage_taken_total`（1853）は 0 より大きいときだけ、
   `spells_cast`（1780）と `gold_spent_total`（418）はカウンタのタグが取れたときだけ
-  （自分は 0 のときも含めて常に、相手はタグ転送 Entity にそのタグがあるときだけ）
+  （自分は 0 のときも含めて常に、相手はタグ転送 Entity にそのタグがあるときだけ。相手の `gold_spent_total` は異常
+  `BG27_Anomaly_810` のときマローン・ザ・バディからも推定でき、タグの値が 0 のときはその推定値を使う）。
+  `back_to_back_atk` / `back_to_back_hp`（`BG35_952` が戦闘中に積み上げた付与量）は戦闘中に呪文で明らかになったときだけ
 - 省略する任意キーは null を書かない（`null` と `[]` を区別する。`hand` / `board` / `quests` / `rewards` / `secrets` は空でも常に配列）
 
 ### 必須フィールド（`status: "complete"` のとき）

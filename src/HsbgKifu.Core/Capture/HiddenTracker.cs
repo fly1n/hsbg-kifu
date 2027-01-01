@@ -73,8 +73,15 @@ internal sealed class HiddenTracker
         if (kind == TagChangeKind.Creation && game.GameEntity != null && entity.Id == game.GameEntity.Id)
             _state.GameEid = entity.Id;
         var (prev, changed) = _state.SetTag(entity.Id, tag, value);
+        if (kind != TagChangeKind.TagChange)
+            _patcher?.OnCreationTag(entity.Id, entity.CardId ?? "", tag, value);
         if (kind == TagChangeKind.TagChange && changed && _patcher != null)
             _patcher.OnTagChange(entity.Id, tag, prev, value, true);
+    }
+
+    public void OnShowEntity(PowerGame game, Entity entity)
+    {
+        _patcher?.OnShowEntity(entity.Id, entity.CardId ?? "");
     }
 
     public void OnEntityUpdated(PowerGame game, Entity entity, TagChangeKind kind)
@@ -150,7 +157,14 @@ internal sealed class HiddenTracker
         var snap = new HiddenSnapshotBuilder(_state, _cards).Snapshot();
         _pending = snap;
         _pendingTurn = turn;
-        _patcher = new HiddenCombatPatcher(_state, snap, _blocks, _cards);
+        var mayHaveOpponentMalorne = false;
+        if (_state.GameEid is { } geid && _state.Get(geid) is { } ge)
+        {
+            var anomalyDbf = ge.GetTag(HiddenTags.BaconGlobalAnomalyDbid);
+            if (anomalyDbf > 0 && _cards.CardIdOfDbf(anomalyDbf) == "BG27_Anomaly_810")
+                mayHaveOpponentMalorne = true;
+        }
+        _patcher = new HiddenCombatPatcher(_state, snap, _blocks, _cards, mayHaveOpponentMalorne);
     }
 
     /// <summary>

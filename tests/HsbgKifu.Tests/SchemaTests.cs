@@ -63,7 +63,22 @@ namespace HsbgKifu.Tests
                 {
                     Hand = new List<HiddenMinion>
                     {
-                        new() { Id = "BG21_000", Attack = 1, Health = 1, Keywords = new List<string>() },
+                        new()
+                        {
+                            Id = "BG21_000", Attack = 1, Health = 1, Keywords = new List<string>(),
+                            Buffs = new List<HiddenBuff>
+                            {
+                                new()
+                                {
+                                    Id = "BACON_FAKE_Magnanimoose_Enchantment", Attack = 0, Health = 0,
+                                    Summoned = new List<HiddenMinion>
+                                    {
+                                        new() { Id = "BG21_000", Attack = 2, Health = 2, Keywords = new List<string>() },
+                                    },
+                                },
+                                new() { Id = "BG37_Giant_825e", Attack = 0, Health = 0, Updated = true },
+                            },
+                        },
                     },
                     Board = new List<HiddenMinion>(),
                     Quests = new List<HiddenQuest>
@@ -76,7 +91,19 @@ namespace HsbgKifu.Tests
                     {
                         new() { Card = "TB_BaconShop_HP_103", UsesTurn = 0, Data = 0 },
                     },
-                    Stats = new HiddenStats(),
+                    Stats = new HiddenStats { BackToBackAtk = 4, BackToBackHp = 6 },
+                    Trinkets = new List<HiddenTrinket>
+                    {
+                        new()
+                        {
+                            Id = "BG35_MagicItem_754",
+                            Buffs = new List<HiddenBuff> { new() { Id = "BG35_MagicItem_754e", Attack = 2, Health = 3 } },
+                            Saved = new List<HiddenMinion>
+                            {
+                                new() { Id = "BG21_000", Attack = 1, Health = 1, Keywords = new List<string>() },
+                            },
+                        },
+                    },
                 },
                 Opponent = new HiddenSide
                 {

@@ -31,6 +31,9 @@ namespace HsbgKifu.Model
         public HiddenDeity? Deity { get; set; }
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public HiddenStats? Stats { get; set; }
+        /// <summary>装着品（BACON_TRINKET を持つ盤面の Entity）。戦闘中に付いたエンチャントや救済ミニオンだけを持つ。無ければキーを省略</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<HiddenTrinket>? Trinkets { get; set; }
     }
 
     /// <summary>隠れた状態のミニオン 1 体（手札・盤面・借り）。</summary>
@@ -67,6 +70,29 @@ namespace HsbgKifu.Model
         /// <summary>エンチャントが参照するミニオン（BG37_Giant_825e / BG37_Giant_825_Ge が映すミニオン、BG37_321e の参照先）。無ければキーを省略</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public HiddenMinion? Reflected { get; set; }
+        /// <summary>戦闘中に付いたエンチャント（EnchantmentUpdatedDuringCombat = true。フェイディング・リフレクションが戦闘中に取り込んだ場合など）</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool? Updated { get; set; }
+        /// <summary>タイムワープしたヘラジカのエンチャントが召喚するミニオン（BACON_FAKE_Magnanimoose_Enchantment）</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<HiddenMinion>? Summoned { get; set; }
+    }
+
+    /// <summary>装着品 1 つ（hidden_side.trinkets[]）。</summary>
+    public sealed class HiddenTrinket
+    {
+        public string Id { get; set; } = "";
+        /// <summary>戦闘中に付いたエンチャント</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<HiddenBuff>? Buffs { get; set; }
+        /// <summary>ソウル・ファーメンターが追加で救済するミニオン（ExtraSavedMinions）</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<HiddenMinion>? Saved { get; set; }
+
+        [JsonIgnore]
+        public int EntityId { get; set; }
+        [JsonIgnore]
+        public bool Updated { get; set; }
     }
 
     /// <summary>合体（modular）の元のミニオン。</summary>
@@ -155,5 +181,11 @@ namespace HsbgKifu.Model
         /// <summary>この対戦中に払ったゴールドの累計（NUM_RESOURCES_SPENT_THIS_GAME）。タグが取れたときだけ</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public int? GoldSpentTotal { get; set; }
+        /// <summary>Back to Back（BG35_952）が積み上げた攻撃力の付与量（隠れた PlayerState.BackToBackAtk）</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? BackToBackAtk { get; set; }
+        /// <summary>Back to Back（BG35_952）が積み上げた体力の付与量（隠れた PlayerState.BackToBackHealth）</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? BackToBackHp { get; set; }
     }
 }

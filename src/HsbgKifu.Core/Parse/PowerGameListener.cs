@@ -35,6 +35,9 @@ public abstract class PowerGameListener
     /// <summary>自分の PlayerID が分かった。</summary>
     public virtual void OnLocalPlayerKnown(PowerGame game, int playerId) { }
 
+    /// <summary>SHOW_ENTITY の行（カード ID を当てはめた直後、下のタグ行より前）。</summary>
+    public virtual void OnShowEntity(PowerGame game, Entity entity) { }
+
     /// <summary>FULL_ENTITY（作られた）/ SHOW_ENTITY / CHANGE_ENTITY の行と、その下のタグを当てはめ終えた。</summary>
     public virtual void OnEntityUpdated(PowerGame game, Entity entity, TagChangeKind kind) { }
 

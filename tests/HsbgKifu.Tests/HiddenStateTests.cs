@@ -48,6 +48,70 @@ public class HiddenStateTests
   <Entity CardID="BG24_Quest_1" ID="6000">
     <Tag enumID="202" value="5" name="CARDTYPE" type="Int"/>
   </Entity>
+  <Entity CardID="BG32_HERO_001_Buddy" ID="103600">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+    <Tag enumID="1440" value="1" name="TECH_LEVEL" type="Int"/>
+    <Tag enumID="47" value="4" name="ATK" type="Int"/>
+    <Tag enumID="45" value="5" name="HEALTH" type="Int"/>
+  </Entity>
+  <Entity CardID="BG32_HERO_001_Buddy_G" ID="103601">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+    <Tag enumID="1440" value="1" name="TECH_LEVEL" type="Int"/>
+    <Tag enumID="47" value="8" name="ATK" type="Int"/>
+    <Tag enumID="45" value="10" name="HEALTH" type="Int"/>
+  </Entity>
+  <Entity CardID="BG35_MagicItem_754" ID="131307">
+    <Tag enumID="202" value="44" name="CARDTYPE" type="Int"/>
+    <Tag enumID="3407" value="1" name="BACON_TRINKET" type="Int"/>
+  </Entity>
+  <Entity CardID="BG35_MagicItem_732" ID="131132">
+    <Tag enumID="202" value="44" name="CARDTYPE" type="Int"/>
+    <Tag enumID="3407" value="1" name="BACON_TRINKET" type="Int"/>
+  </Entity>
+  <Entity CardID="BG35_MagicItem_754e" ID="131754">
+    <Tag enumID="202" value="6" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG34_Giant_619" ID="132000">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+    <Tag enumID="1440" value="1" name="TECH_LEVEL" type="Int"/>
+    <Tag enumID="47" value="4" name="ATK" type="Int"/>
+    <Tag enumID="45" value="4" name="HEALTH" type="Int"/>
+  </Entity>
+  <Entity CardID="BG37_Giant_825" ID="132001">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+    <Tag enumID="1440" value="1" name="TECH_LEVEL" type="Int"/>
+    <Tag enumID="47" value="4" name="ATK" type="Int"/>
+    <Tag enumID="45" value="4" name="HEALTH" type="Int"/>
+  </Entity>
+  <Entity CardID="BG37_Giant_825e" ID="132002">
+    <Tag enumID="202" value="6" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG35_952" ID="132003">
+    <Tag enumID="202" value="5" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG35_952e" ID="132004">
+    <Tag enumID="202" value="6" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG36_360t9" ID="132005">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+    <Tag enumID="1440" value="1" name="TECH_LEVEL" type="Int"/>
+  </Entity>
+  <Entity CardID="BG31_999" ID="132006">
+    <Tag enumID="202" value="4" name="CARDTYPE" type="Int"/>
+    <Tag enumID="1440" value="1" name="TECH_LEVEL" type="Int"/>
+  </Entity>
+  <Entity CardID="BG27_Anomaly_810" ID="103541">
+    <Tag enumID="202" value="43" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG36_MidGameEffect_000t61e" ID="132010">
+    <Tag enumID="202" value="6" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG36_MidGameEffect_000te2" ID="132011">
+    <Tag enumID="202" value="6" name="CARDTYPE" type="Int"/>
+  </Entity>
+  <Entity CardID="BG36_MidGameEffect_000t2e2" ID="132012">
+    <Tag enumID="202" value="6" name="CARDTYPE" type="Int"/>
+  </Entity>
 </CardDefs>
 """);
         return CardDb.Load(path);
@@ -507,6 +571,325 @@ public class HiddenStateTests
         Assert.Equal(new[] { "BG32_172_G" }, Assert.Single(snap.Human.Board).Deathrattles);
     }
 
+    private static HiddenState NewHiddenState(bool withAnomaly = false)
+    {
+        var g = new HiddenState();
+        g.Reset();
+        g.Ensure(1);
+        g.GameEid = 1;
+        g.SetTag(1, HiddenTags.Turn, 1);
+        if (withAnomaly) g.SetTag(1, HiddenTags.BaconGlobalAnomalyDbid, 103541);
+        g.Ensure(2);
+        g.SetTag(2, HiddenTags.PlayerId, 2);
+        g.Ensure(3);
+        g.SetTag(3, HiddenTags.PlayerId, 10);
+        g.LocalId = 2;
+        g.OppId = 10;
+        return g;
+    }
+
+    private static HiddenEntity MakeEntity(HiddenState g, int id, string? cardId, int type, int controller, int zone, int zonePos = 0)
+    {
+        var e = g.Ensure(id);
+        e.CardId = cardId;
+        e.LatestCardId = cardId;
+        g.SetTag(id, HiddenTags.CardType, type);
+        g.SetTag(id, HiddenTags.Controller, controller);
+        g.SetTag(id, HiddenTags.Zone, zone);
+        if (zonePos != 0) g.SetTag(id, HiddenTags.ZonePosition, zonePos);
+        return e;
+    }
+
+    [Fact]
+    public void SnapshotBuilder_CollectsHiddenTrinkets()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = NewHiddenState();
+        var humanTrinket = MakeEntity(g, 95, "BG35_MagicItem_754", 44, 2, 1, 1);
+        g.SetTag(humanTrinket.Id, HiddenTags.BaconTrinket, 1);
+        var oppTrinket = MakeEntity(g, 96, "BG35_MagicItem_732", 44, 10, 1, 1);
+        g.SetTag(oppTrinket.Id, HiddenTags.BaconTrinket, 1);
+
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        var ht = Assert.Single(snap.Human.Trinkets!);
+        Assert.Equal("BG35_MagicItem_754", ht.Id);
+        Assert.Equal(95, ht.EntityId);
+        Assert.Null(ht.Buffs);
+        Assert.Null(ht.Saved);
+        var ot = Assert.Single(snap.Opponent.Trinkets!);
+        Assert.Equal("BG35_MagicItem_732", ot.Id);
+        Assert.Equal(96, ot.EntityId);
+    }
+
+    [Fact]
+    public void CombatPatcher_UpdatesTrinketEnchantment()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = NewHiddenState();
+        var trinketEnt = MakeEntity(g, 90, "BG35_MagicItem_754", 44, 10, 1, 1);
+        g.SetTag(trinketEnt.Id, HiddenTags.BaconTrinket, 1);
+        var ench = MakeEntity(g, 91, "BG35_MagicItem_754e", 6, 10, 1);
+        g.SetTag(ench.Id, HiddenTags.Creator, 90);
+        g.SetTag(ench.Id, HiddenTags.Script1, 5);
+        g.SetTag(ench.Id, HiddenTags.Script2, 7);
+
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        var patcher = new HiddenCombatPatcher(g, snap, new List<HiddenBlock>(), cards);
+        var block = new HiddenBlock { Type = "TRIGGER", Source = 90, CardId = "BG35_MagicItem_754", TriggerKeyword = "TRIGGER_VISUAL" };
+        patcher.OnBlockEnd(block);
+
+        var trinket = Assert.Single(snap.Opponent.Trinkets!);
+        var buff = Assert.Single(trinket.Buffs!);
+        Assert.Equal(("BG35_MagicItem_754e", 5, 7), (buff.Id, buff.Attack, buff.Health));
+        Assert.Null(buff.Updated);
+        Assert.True(trinket.Updated);
+        patcher.OnBlockEnd(block);
+        Assert.Single(trinket.Buffs!);
+    }
+
+    [Fact]
+    public void CombatPatcher_UpdatesFadingReflection()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = NewHiddenState();
+        var graverobber = MakeEntity(g, 70, "BG37_Giant_825", 4, 2, 1, 1);
+        g.SetTag(graverobber.Id, HiddenTags.Atk, 4);
+        g.SetTag(graverobber.Id, HiddenTags.Health, 4);
+        var ench = MakeEntity(g, 60, "BG37_Giant_825e", 6, 2, 1);
+        g.SetTag(ench.Id, HiddenTags.Attached, 70);
+
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        var minion = Assert.Single(snap.Human.Board);
+        var buff = Assert.Single(minion.Buffs!);
+        Assert.Equal("BG37_Giant_825e", buff.Id);
+        Assert.Null(buff.Reflected);
+        Assert.Null(buff.Updated);
+
+        var summoned = MakeEntity(g, 80, "BG21_000", 4, 2, 1);
+        g.SetTag(summoned.Id, HiddenTags.Creator, 70);
+        g.SetTag(summoned.Id, HiddenTags.CopiedFromEntityId, 999);
+        g.SetTag(summoned.Id, HiddenTags.Atk, 6);
+        g.SetTag(summoned.Id, HiddenTags.Health, 7);
+        var patcher = new HiddenCombatPatcher(g, snap, new List<HiddenBlock>(), cards);
+        patcher.OnBlockEnd(new HiddenBlock { Type = "TRIGGER", Source = 70, CardId = "BG37_Giant_825", TriggerKeyword = "DEATHRATTLE" });
+
+        Assert.NotNull(buff.Reflected);
+        Assert.Equal("BG21_000", buff.Reflected!.Id);
+        Assert.Equal(6, buff.Reflected.Attack);
+        Assert.Equal(7, buff.Reflected.Health);
+        Assert.True(buff.Updated);
+        Assert.False(minion.Updated);
+    }
+
+    [Fact]
+    public void CombatPatcher_UpdatesTimewarpedMagnanimoose()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = NewHiddenState();
+        var magnanimoose = MakeEntity(g, 70, "BG34_Giant_619", 4, 2, 1, 1);
+        g.SetTag(magnanimoose.Id, HiddenTags.Atk, 4);
+        g.SetTag(magnanimoose.Id, HiddenTags.Health, 4);
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        var minion = Assert.Single(snap.Human.Board);
+        Assert.Null(minion.Buffs);
+        var s1 = MakeEntity(g, 80, "BG21_000", 4, 2, 1);
+        g.SetTag(s1.Id, HiddenTags.Creator, 70);
+        g.SetTag(s1.Id, HiddenTags.Atk, 5);
+        g.SetTag(s1.Id, HiddenTags.Health, 6);
+        var s2 = MakeEntity(g, 81, "BG21_000", 4, 2, 1);
+        g.SetTag(s2.Id, HiddenTags.Creator, 70);
+        g.SetTag(s2.Id, HiddenTags.Atk, 3);
+        g.SetTag(s2.Id, HiddenTags.Health, 8);
+        var patcher = new HiddenCombatPatcher(g, snap, new List<HiddenBlock>(), cards);
+        var block = new HiddenBlock { Type = "TRIGGER", Source = 70, CardId = "BG34_Giant_619", TriggerKeyword = "DEATHRATTLE" };
+        patcher.OnBlockEnd(block);
+
+        var buff = Assert.Single(minion.Buffs!);
+        Assert.Equal("BACON_FAKE_Magnanimoose_Enchantment", buff.Id);
+        Assert.Equal((0, 0), (buff.Attack, buff.Health));
+        Assert.Null(buff.Updated);
+        Assert.True(minion.Updated);
+        Assert.Equal(2, buff.Summoned!.Count);
+        Assert.Equal(("BG21_000", 5, 6), (buff.Summoned[0].Id, buff.Summoned[0].Attack, buff.Summoned[0].Health));
+        Assert.Equal(("BG21_000", 3, 8), (buff.Summoned[1].Id, buff.Summoned[1].Attack, buff.Summoned[1].Health));
+        patcher.OnBlockEnd(block);
+        Assert.Single(minion.Buffs!);
+    }
+
+    [Fact]
+    public void CombatPatcher_AttachesGolemancyAndSacrificeGiftsFromCreationTags()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = NewHiddenState();
+        MakeEntity(g, 50, "BG21_000", 4, 2, 1, 1);
+        MakeEntity(g, 51, "BG31_999", 4, 2, 1, 2);
+        MakeEntity(g, 52, "BG36_360t9", 4, 2, 1, 3);
+        MakeEntity(g, 53, "BG21_000", 4, 2, 1, 4);
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        var target = snap.Human.Board.Single(m => m.EntityId == 50);
+        var copies = snap.Human.Board.Single(m => m.EntityId == 51);
+        var paradox = snap.Human.Board.Single(m => m.EntityId == 52);
+        var other = snap.Human.Board.Single(m => m.EntityId == 53);
+        var blocks = new List<HiddenBlock>
+        {
+            new() { Type = "TRIGGER", Source = 60, CardId = "BG36_MidGameEffect_000t61e2", TriggerKeyword = "DEATHRATTLE" },
+        };
+        var patcher = new HiddenCombatPatcher(g, snap, blocks, cards);
+
+        patcher.OnCreationTag(61, "BG36_MidGameEffect_000t61e2", HiddenTags.Creator, 50);
+        patcher.OnCreationTag(61, "BG36_MidGameEffect_000t61e2", HiddenTags.Creator, 50);
+        patcher.OnCreationTag(62, "BG36_MidGameEffect_000t61e2", HiddenTags.Creator, 51);
+        patcher.OnCreationTag(63, "BG36_MidGameEffect_000t61e2", HiddenTags.Creator, 52);
+        var golem = Assert.Single(target.Buffs!);
+        Assert.Equal("BG36_MidGameEffect_000t61e", golem.Id);
+        Assert.True(golem.Updated);
+        Assert.Null(copies.Buffs);
+        Assert.Null(paradox.Buffs);
+
+        blocks[0] = new HiddenBlock { Type = "TRIGGER", Source = 64, CardId = "BG36_MidGameEffect_000te3", TriggerKeyword = "DEATHRATTLE" };
+        patcher.OnCreationTag(64, "BG36_MidGameEffect_000te3", HiddenTags.Creator, 50);
+        patcher.OnCreationTag(65, "BG36_MidGameEffect_000te3", HiddenTags.Creator, 51);
+        blocks[0] = new HiddenBlock { Type = "TRIGGER", Source = 66, CardId = "BG36_MidGameEffect_000t2e3", TriggerKeyword = "DEATHRATTLE" };
+        patcher.OnCreationTag(66, "BG36_MidGameEffect_000t2e3", HiddenTags.Creator, 50);
+        patcher.OnCreationTag(67, "BG36_MidGameEffect_000t2e3", HiddenTags.Creator, 51);
+        Assert.Equal(3, target.Buffs!.Count);
+        Assert.Contains(target.Buffs, b => b.Id == "BG36_MidGameEffect_000t61e" && b.Updated == true);
+        Assert.Contains(target.Buffs, b => b.Id == "BG36_MidGameEffect_000te2" && b.Updated == true);
+        Assert.Contains(target.Buffs, b => b.Id == "BG36_MidGameEffect_000t2e2" && b.Updated == true);
+        Assert.Null(copies.Buffs);
+
+        blocks[0] = new HiddenBlock { Type = "TRIGGER", Source = 68, CardId = "BG36_MidGameEffect_000t61e2", TriggerKeyword = "TRIGGER_VISUAL" };
+        patcher.OnCreationTag(68, "BG36_MidGameEffect_000t61e2", HiddenTags.Creator, 53);
+        Assert.Null(other.Buffs);
+    }
+
+    [Fact]
+    public void CombatPatcher_UpdatesSoulFermenterSavedMinions()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = NewHiddenState();
+        var trinketEnt = MakeEntity(g, 90, "BG35_MagicItem_732", 44, 10, 1, 1);
+        g.SetTag(trinketEnt.Id, HiddenTags.BaconTrinket, 1);
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        var block = new HiddenBlock { Type = "TRIGGER", Source = 90, CardId = "BG35_MagicItem_732", TriggerKeyword = "TRIGGER_VISUAL" };
+        var blocks = new List<HiddenBlock> { block };
+        var patcher = new HiddenCombatPatcher(g, snap, blocks, cards);
+        for (var i = 0; i < 5; i++)
+        {
+            var eid = 100 + i;
+            patcher.OnShowEntity(eid, "BG21_000");
+            patcher.OnCreationTag(eid, "BG21_000", HiddenTags.CardType, 4);
+            patcher.OnCreationTag(eid, "BG21_000", HiddenTags.Atk, i + 1);
+            patcher.OnCreationTag(eid, "BG21_000", HiddenTags.Health, i + 10);
+        }
+        patcher.OnBlockEnd(block);
+
+        var trinket = Assert.Single(snap.Opponent.Trinkets!);
+        Assert.True(trinket.Updated);
+        Assert.Equal(2, trinket.Saved!.Count);
+        Assert.Equal(("BG21_000", 1, 10), (trinket.Saved[0].Id, trinket.Saved[0].Attack, trinket.Saved[0].Health));
+        Assert.Equal(("BG21_000", 2, 11), (trinket.Saved[1].Id, trinket.Saved[1].Attack, trinket.Saved[1].Health));
+        patcher.OnBlockEnd(block);
+        Assert.Equal(2, trinket.Saved!.Count);
+    }
+
+    [Fact]
+    public void CombatPatcher_UpdatesBackToBackSpellBonus()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = NewHiddenState();
+        var src = MakeEntity(g, 90, "BG35_952", 5, 10, 1, 1);
+        var ench = MakeEntity(g, 91, "BG35_952e", 6, 10, 1);
+        g.SetTag(ench.Id, HiddenTags.Creator, 90);
+        g.SetTag(ench.Id, HiddenTags.Script1, 8);
+        g.SetTag(ench.Id, HiddenTags.Script2, 12);
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        var patcher = new HiddenCombatPatcher(g, snap, new List<HiddenBlock>(), cards);
+        var block = new HiddenBlock { Type = "POWER", Source = 90, CardId = "BG35_952" };
+        patcher.OnBlockEnd(block);
+        Assert.Equal(8, snap.Opponent.Stats!.BackToBackAtk);
+        Assert.Equal(12, snap.Opponent.Stats.BackToBackHp);
+
+        g.SetTag(ench.Id, HiddenTags.Script1, 20);
+        g.SetTag(ench.Id, HiddenTags.Script2, 30);
+        patcher.OnBlockEnd(block);
+        Assert.Equal(8, snap.Opponent.Stats.BackToBackAtk);
+        Assert.Equal(12, snap.Opponent.Stats.BackToBackHp);
+    }
+
+    [Fact]
+    public void SnapshotBuilder_InfersOpponentMalorneGoldSpent()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = NewHiddenState();
+        var malorne = MakeEntity(g, 50, "BG32_HERO_001_Buddy", 4, 10, 1, 1);
+        g.SetTag(malorne.Id, HiddenTags.Atk, 13);
+        g.SetTag(malorne.Id, HiddenTags.Health, 13);
+        var buddye = MakeEntity(g, 60, "BG32_HERO_001_Buddye", 6, 10, 1);
+        g.SetTag(buddye.Id, HiddenTags.Attached, 50);
+        g.SetTag(buddye.Id, HiddenTags.Script1, 100);
+        g.SetTag(buddye.Id, HiddenTags.Script2, 100);
+        var buff = MakeEntity(g, 61, "TEST_ATTACHMENT", 6, 10, 1);
+        g.SetTag(buff.Id, HiddenTags.Attached, 50);
+        g.SetTag(buff.Id, HiddenTags.Script1, 2);
+        g.SetTag(buff.Id, HiddenTags.Script2, 1);
+
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        Assert.Equal(21, snap.Opponent.Stats!.GoldSpentTotal);
+        Assert.Null(snap.Opponent.Stats.SpellsCast);
+
+        var g2 = NewHiddenState();
+        var golden = MakeEntity(g2, 50, "BG32_HERO_001_Buddy_G", 4, 10, 1, 1);
+        g2.SetTag(golden.Id, HiddenTags.Atk, 20);
+        g2.SetTag(golden.Id, HiddenTags.Health, 20);
+        var snap2 = new HiddenSnapshotBuilder(g2, cards).Snapshot();
+        Assert.Equal(15, snap2.Opponent.Stats!.GoldSpentTotal);
+    }
+
+    [Fact]
+    public void CombatPatcher_InfersOpponentMalorneGoldSpentFromAtkChange()
+    {
+        using var dir = new TempDir();
+        var cards = FixtureCards(dir);
+        var g = NewHiddenState();
+        var malorne = MakeEntity(g, 50, "BG32_HERO_001_Buddy", 4, 10, 1, 1);
+        g.SetTag(malorne.Id, HiddenTags.Atk, 4);
+        g.SetTag(malorne.Id, HiddenTags.Health, 5);
+        var buddye = MakeEntity(g, 60, "BG32_HERO_001_Buddye", 6, 10, 1);
+        g.SetTag(buddye.Id, HiddenTags.Attached, 50);
+        var snap = new HiddenSnapshotBuilder(g, cards).Snapshot();
+        Assert.Null(snap.Opponent.Stats!.GoldSpentTotal);
+
+        var patcher = new HiddenCombatPatcher(g, snap, new List<HiddenBlock>(), cards, mayHaveOpponentMalorne: true);
+        g.SetTag(malorne.Id, HiddenTags.Atk, 7);
+        patcher.OnTagChange(50, HiddenTags.Atk, 4, 7, true);
+        Assert.Equal(9, snap.Opponent.Stats.GoldSpentTotal);
+        g.SetTag(malorne.Id, HiddenTags.Atk, 10);
+        patcher.OnTagChange(50, HiddenTags.Atk, 7, 10, true);
+        Assert.Equal(9, snap.Opponent.Stats.GoldSpentTotal);
+
+        var g2 = NewHiddenState();
+        var malorne2 = MakeEntity(g2, 50, "BG32_HERO_001_Buddy", 4, 10, 1, 1);
+        g2.SetTag(malorne2.Id, HiddenTags.Atk, 4);
+        g2.SetTag(malorne2.Id, HiddenTags.Health, 5);
+        var buddye2 = MakeEntity(g2, 60, "BG32_HERO_001_Buddye", 6, 10, 1);
+        g2.SetTag(buddye2.Id, HiddenTags.Attached, 50);
+        var snap2 = new HiddenSnapshotBuilder(g2, cards).Snapshot();
+        var patcher2 = new HiddenCombatPatcher(g2, snap2, new List<HiddenBlock>(), cards);
+        g2.SetTag(malorne2.Id, HiddenTags.Atk, 7);
+        patcher2.OnTagChange(50, HiddenTags.Atk, 4, 7, true);
+        Assert.Null(snap2.Opponent.Stats!.GoldSpentTotal);
+    }
+
+
     [Fact]
     public void Recorder_EmitsHiddenAtCombatStartAndOmitsItOtherwise()
     {
@@ -592,7 +975,7 @@ public class HiddenStateTests
         Assert.DoesNotContain(hidden.Descendants().OfType<JValue>(), v => v.Type == JTokenType.Null);
         Assert.DoesNotContain(hidden.Descendants().OfType<JProperty>(), p => p.Name == "powers" || p.Name == "deity");
         Assert.Null(json["turns"]![1]!["hidden"]);
-        Assert.Equal("1.16.0", (string?)json["schema_version"]);
+        Assert.Equal("1.17.0", (string?)json["schema_version"]);
     }
 
     [Fact]

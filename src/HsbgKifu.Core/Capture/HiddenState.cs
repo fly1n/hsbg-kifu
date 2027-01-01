@@ -66,6 +66,8 @@ internal static class HiddenTags
 
     public const int ExtraDeathrattles = 1131;
     public const int MagicItemFlag = 3224;
+    public const int BaconTrinket = 3407;
+    public const int BaconGlobalAnomalyDbid = 2897;
 
     // プレイヤーの「この対戦中」カウンタ
     public const int TotalDamageTaken = 1853;
@@ -669,6 +671,18 @@ internal sealed class HiddenSnapshotBuilder
         }
         side.Board = board;
 
+        // 装着品（HDT の Player.Trinkets: BACON_TRINKET を持つ盤面の Entity）
+        var trinkets = new List<HiddenTrinket>();
+        foreach (var te in g.Board(pid).Where(e => e.HasTag(HiddenTags.BaconTrinket)).OrderBy(e => e.GetTag(HiddenTags.ZonePosition)))
+        {
+            trinkets.Add(new HiddenTrinket
+            {
+                Id = te.LatestId() ?? "",
+                EntityId = te.Id,
+            });
+        }
+        if (trinkets.Count > 0) side.Trinkets = trinkets;
+
         // ヒーローパワー
         var hps = g.Board(pid).Where(g.IsHeroPower).OrderBy(e => e.GetTag(3919)).Take(2).ToList();
         if (hps.Count > 0)
@@ -957,6 +971,25 @@ internal sealed class HiddenSnapshotBuilder
             stats.SpellsCast = counterSource.GetTag(HiddenTags.SpellsPlayed);
         if (friendly || counterSource.ContainsTag(HiddenTags.ResourcesSpent))
             stats.GoldSpentTotal = counterSource.GetTag(HiddenTags.ResourcesSpent);
+        if (!friendly && (stats.GoldSpentTotal ?? 0) <= 0)
+        {
+            var malorne = g.Board(pid).Where(g.IsMinion)
+                .OrderBy(e => e.GetTag(HiddenTags.ZonePosition))
+                .FirstOrDefault(e => e.CardId is "BG32_HERO_001_Buddy" or "BG32_HERO_001_Buddy_G");
+            var latest = malorne != null ? _cards.ByCardId(malorne.LatestId()) : null;
+            if (malorne != null && latest != null)
+            {
+                var attached = g.GetAttached(malorne.Id, _attIndex)
+                    .Where(x => x.CardId != "BG32_HERO_001_Buddye").ToList();
+                var bonusAtk = attached.Sum(x => x.GetTag(HiddenTags.Script1));
+                var bonusHp = attached.Sum(x => x.GetTag(HiddenTags.Script2));
+                var num3 = Math.Min(
+                    malorne.GetTag(HiddenTags.Atk) - latest.Attack - bonusAtk,
+                    malorne.GetTag(HiddenTags.Health) - latest.Health - bonusHp);
+                if (malorne.CardId == "BG32_HERO_001_Buddy_G") num3 /= 2;
+                if (num3 > 0) stats.GoldSpentTotal = num3 * 3;
+            }
+        }
         return stats;
     }
 
