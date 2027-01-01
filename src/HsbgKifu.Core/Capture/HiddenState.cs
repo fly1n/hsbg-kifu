@@ -243,17 +243,38 @@ internal sealed class HiddenState
         var cls = tok[..dot];
         var kind = tok[(dot + 1)..];
         var norm = NonAlnum.Replace(cls.ToLowerInvariant(), "");
+        var golden = kind is "GoldenDeathrattle" or "CrabGolden";
         if (norm == "autoassembler")
         {
             if (kind == "GoldenDeathrattle") return "BG32_172_G";
             if (kind == "Deathrattle") return "BG32_172";
+            return null;
         }
-        if (norm == "replicatingmenace") return "BG_BOT_312";
+        if (norm == "replicatingmenace") return golden ? "TB_BaconUps_032" : "BG_BOT_312";
         if (norm == "genericdeathrattles")
         {
-            if (kind is "Crab" or "Deathrattle") return "BG27_004t2";
-            if (kind is "CrabGolden" or "GoldenDeathrattle") return "BG27_004_Gt2";
+            if (kind is "Crab" or "CrabGolden" or "Deathrattle" or "GoldenDeathrattle")
+                return golden ? "BG27_004_Gt" : "BG27_004t";
+            if (kind == "Plants") return "BG37_Giant_900";
+            if (kind == "SneedHeroPower") return "BG21_HERO_030p";
+            if (kind == "EarthInvocationDeathrattle") return "BG22_HERO_001p_t1_s";
         }
+        if (norm == "brukaninvocationdeathrattles")
+        {
+            return kind switch
+            {
+                "1" => "BG22_HERO_001p_t1",
+                "2" => "BG22_HERO_001p_t2",
+                "3" => "BG22_HERO_001p_t3",
+                "4" => "BG22_HERO_001p_t4",
+                _ => null,
+            };
+        }
+        if (norm == "scallywag") return golden ? "BG30_119_G" : "BG30_119";
+        if (norm == "leapfrogger") return golden ? "BG21_000_G" : "BG21_000";
+        if (norm == "rustytrident") return "BG30_MagicItem_917";
+        if (norm == "hoggybank") return "BG30_MagicItem_411";
+        if (norm == "jarredfrostling") return "BG30_MagicItem_952";
         return null;
     }
 }
@@ -369,7 +390,7 @@ internal sealed class HiddenSnapshotBuilder
         {
             var cid = a.CardId;
             if (cid == "BG_BOT_312e") deathrattles.Add("ReplicatingMenace.Deathrattle");
-            else if (cid == "TB_BaconUps_032e") deathrattles.Add("ReplicatingMenace.Deathrattle");
+            else if (cid == "TB_BaconUps_032e") deathrattles.Add("ReplicatingMenace.GoldenDeathrattle");
             else if (cid is "BG33_807e" or "BG33_807_Ge") { }
             else if (cid == "UNG_999t2e") deathrattles.Add("GenericDeathrattles.Plants");
             else if (cid == "BG21_HERO_030pe") deathrattles.Add("GenericDeathrattles.SneedHeroPower");
@@ -379,8 +400,10 @@ internal sealed class HiddenSnapshotBuilder
             else if (cid is "BG22_HERO_001_Buddy_e1" or "BG22_HERO_001_Buddy_e2" or "BG22_HERO_001_Buddy_e3" or "BG22_HERO_001_Buddy_e4")
                 deathrattles.Add("BrukanInvocationDeathrattles." + cid![^1]);
             else if (cid == "TB_BaconShop_HP_069e") { }
-            else if (cid is "BG30_119e" or "BG30_119_Ge") deathrattles.Add("Scallywag.Deathrattle");
-            else if (cid is "BG21_000e" or "BG21_000_Ge") deathrattles.Add("Leapfrogger.Deathrattle");
+            else if (cid == "BG30_119e") deathrattles.Add("Scallywag.Deathrattle");
+            else if (cid == "BG30_119_Ge") deathrattles.Add("Scallywag.GoldenDeathrattle");
+            else if (cid == "BG21_000e") deathrattles.Add("Leapfrogger.Deathrattle");
+            else if (cid == "BG21_000_Ge") deathrattles.Add("Leapfrogger.GoldenDeathrattle");
             else if (cid == "BG30_MagicItem_917e") deathrattles.Add("RustyTrident.Deathrattle");
             else if (cid == "BG30_MagicItem_411e") deathrattles.Add("HoggyBank.Deathrattle");
             else if (cid == "BG30_MagicItem_952e") deathrattles.Add("JarredFrostling.Deathrattle");
