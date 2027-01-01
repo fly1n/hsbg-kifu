@@ -516,7 +516,9 @@
         "volumizer_atk": { "type": "integer" },
         "volumizer_hp": { "type": "integer" },
         "damage_taken_total": { "type": "integer" },
-        "growing_ooze_bonus": { "type": "integer" }
+        "growing_ooze_bonus": { "type": "integer" },
+        "spells_cast": { "type": "integer" },
+        "gold_spent_total": { "type": "integer" }
       }
     }
   }

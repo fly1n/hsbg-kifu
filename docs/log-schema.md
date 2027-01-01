@@ -82,6 +82,9 @@
 - 2026-12-31 `1.15.1`（ローカル版 hsbg-kifu）: `hidden_minion.deathrattles[]` の隠れたデスラトルトークンをすべて card_id に解決するようにした。
   金色のエンチャント（`TB_BaconUps_032e` / `BG30_119_Ge` / `BG21_000_Ge`）は金色の card_id（`TB_BaconUps_032` / `BG30_119_G` / `BG21_000_G`）に解決する。
   カニはスポーンするカニではなくカニのデスラトルを与える `BG27_004t` / `BG27_004_Gt` に解決する
+- 2026-12-31 `1.16.0`（ローカル版 hsbg-kifu）: `hidden_stats` に任意の `spells_cast`（`NUM_SPELLS_PLAYED_THIS_GAME` 1780）と
+  `gold_spent_total`（`NUM_RESOURCES_SPENT_THIS_GAME` 418）を追加。自分は 0 のときも含めて常に持ち、
+  相手は戦闘用のタグ転送 Entity がそのタグを持っているときだけ持つ（現状のログでは相手には付かないため省略される）
 
 ## 設計方針
 - 1 ゲーム = 1 JSON。人間が読めて、AI にそのまま渡せる粒度
@@ -490,7 +493,9 @@
 - `hidden_stats`: `battlecries_triggered`, `elementals_played`, `elem_give_atk`, `elem_give_hp`, `eternal_knight_deaths`, `knight_bonus`, `undead_atk`, `undead_hp`,
   `gem_atk`, `gem_hp`, `spell_atk`, `spell_hp`, `race_bonus`（`[[1, attack, health]]` または `[]`。ビースト）, `tavern_spells_cast`, `beetle_atk`, `beetle_hp`,
   `magnetized`, `golden_played`, `lobster_bonus`, `deathrattles_triggered`, `cards_discarded`, `volumizer_atk`, `volumizer_hp`, `growing_ooze_bonus` を常に持ち、
-  `damage_taken_total`（1853）は 0 より大きいときだけ
+  `damage_taken_total`（1853）は 0 より大きいときだけ、
+  `spells_cast`（1780）と `gold_spent_total`（418）はカウンタのタグが取れたときだけ
+  （自分は 0 のときも含めて常に、相手はタグ転送 Entity にそのタグがあるときだけ）
 - 省略する任意キーは null を書かない（`null` と `[]` を区別する。`hand` / `board` / `quests` / `rewards` / `secrets` は空でも常に配列）
 
 ### 必須フィールド（`status: "complete"` のとき）
